@@ -974,8 +974,8 @@ def person_summary(person, stillo=None):
     return " · ".join(bits)
 
 
-def logo_pixbuf(data_url):
-    """Decode a stored PNG data URL into a small thumbnail."""
+def logo_pixbuf(data_url, max_w=40, max_h=40):
+    """Decode a stored PNG data URL into a thumbnail."""
     if not data_url or not isinstance(data_url, str) or "," not in data_url:
         return None
     try:
@@ -988,7 +988,7 @@ def logo_pixbuf(data_url):
         return None
     if pix is None or pix.get_width() <= 0 or pix.get_height() <= 0:
         return None
-    scale = min(40.0 / pix.get_width(), 40.0 / pix.get_height())
+    scale = min(max_w / pix.get_width(), max_h / pix.get_height())
     if scale < 1:
         pix = pix.scale_simple(
             max(1, int(round(pix.get_width() * scale))),
@@ -1056,6 +1056,27 @@ def logo_badge(person):
     return badge
 
 
+def pixbuf_png_data(pix, max_chars):
+    data = ""
+    for _attempt in range(8):
+        ok, buffer = pix.save_to_bufferv("png", [], [])
+        if not ok or not buffer:
+            return ""
+        data = "data:image/png;base64," + base64.b64encode(buffer).decode("ascii")
+        if len(data) <= max_chars:
+            return data
+        width = pix.get_width()
+        height = pix.get_height()
+        if width <= 80 and height <= 80:
+            break
+        pix = pix.scale_simple(
+            max(1, int(round(width * 0.8))),
+            max(1, int(round(height * 0.8))),
+            GdkPixbuf.InterpType.BILINEAR,
+        )
+    return ""
+
+
 def logo_data_url_from_file(path):
     """Load an image file, scale it like the app, and return a PNG data URL."""
     pix = GdkPixbuf.Pixbuf.new_from_file(path)
@@ -1072,29 +1093,21 @@ def logo_data_url_from_file(path):
             max(1, int(round(height * scale))),
             GdkPixbuf.InterpType.BILINEAR,
         )
-    data = ""
-    for _attempt in range(8):
-        ok, buffer = pix.save_to_bufferv("png", [], [])
-        if not ok or not buffer:
-            raise ValueError("That image could not be encoded.")
-        data = "data:image/png;base64," + base64.b64encode(buffer).decode("ascii")
-        if len(data) <= 700000:
-            break
-        width = pix.get_width()
-        height = pix.get_height()
-        if width <= 80 and height <= 80:
-            break
-        pix = pix.scale_simple(
-            max(1, int(round(width * 0.8))),
-            max(1, int(round(height * 0.8))),
-            GdkPixbuf.InterpType.BILINEAR,
-        )
-    if len(data) > 700000:
+    data = pixbuf_png_data(pix, 700000)
+    if not data:
         raise ValueError("That logo is too detailed. Use a smaller image.")
     clean = getattr(accounts, "_clean_logo", None)
     if clean is not None:
         data = clean(data)
     return data
+
+
+def logo_share_data(data_url):
+    """A compact copy of the logo that fits inside a shared job."""
+    pix = logo_pixbuf(data_url, 420, 168)
+    if pix is None:
+        return ""
+    return pixbuf_png_data(pix, 150000)
 
 
 def set_person_logo(user_id, logo):
@@ -1141,6 +1154,11 @@ class ReportEngine:
         self.logo_ready = True
         self.logo_token = 0
         self.logo_deadline = 0.0
+        self.shared_logo = ""
+        self.shared_logo_shared = False
+        self.shared_logo_ready = True
+        self.shared_logo_token = 0
+        self.shared_logo_deadline = 0.0
         settings = WebKit2.Settings()
         settings.set_enable_javascript(True)
         settings.set_allow_file_access_from_file_urls(True)
@@ -1181,8 +1199,81 @@ class ReportEngine:
         self.ready = True
         if not self.logo_ready:
             self._apply_logo(self.logo_token)
-        else:
+        if not self.shared_logo_ready:
+            self._apply_shared_logo(self.shared_logo_token)
+        if self.logo_ready and self.shared_logo_ready:
             self._kick()
+
+    def set_shared_logo(self, data_url, shared):
+        data_url = data_url or ""
+        shared = bool(shared)
+        if data_url == self.shared_logo and shared == self.shared_logo_shared:
+            return
+        self.shared_logo = data_url
+        self.shared_logo_shared = shared
+        self.shared_logo_token += 1
+        self.shared_logo_ready = False
+        if self.ready and not self.failed:
+            self._apply_shared_logo(self.shared_logo_token)
+
+    def _apply_shared_logo(self, token):
+        if token != self.shared_logo_token or not self.ready or self.failed:
+            return
+        script = "window.fcAdminSetSharedLogo(%s, %s)" % (
+            json.dumps(self.shared_logo),
+            "true" if self.shared_logo_shared else "false",
+        )
+        try:
+            self.view.run_javascript(script, None, self.on_shared_logo_set, token)
+            GLib.timeout_add(3200, self._shared_logo_timeout, token)
+        except Exception:
+            self.shared_logo_ready = True
+            self._kick()
+        if not self.shared_logo_shared or not self.shared_logo:
+            self.shared_logo_ready = True
+            self._kick()
+
+    def _shared_logo_timeout(self, token):
+        if token == self.shared_logo_token and not self.shared_logo_ready:
+            self.shared_logo_ready = True
+            self._kick()
+        return False
+
+    def on_shared_logo_set(self, _view, _result, token):
+        if token != self.shared_logo_token:
+            return
+        if not self.shared_logo_shared or not self.shared_logo:
+            self.shared_logo_ready = True
+            self._kick()
+            return
+        self.shared_logo_deadline = time.monotonic() + 3.0
+        self._poll_shared_logo(token)
+
+    def _poll_shared_logo(self, token):
+        if token != self.shared_logo_token:
+            return False
+
+        def on_js(view, result, _data):
+            if token != self.shared_logo_token:
+                return
+            ready = True
+            try:
+                info = json.loads(js_text(view, result))
+                ready = bool(info.get("ready"))
+            except Exception:
+                ready = True
+            if ready or time.monotonic() >= self.shared_logo_deadline:
+                self.shared_logo_ready = True
+                self._kick()
+            else:
+                GLib.timeout_add(60, self._poll_shared_logo, token)
+
+        try:
+            self.view.run_javascript("window.fcAdminSharedLogoReady()", None, on_js, None)
+        except Exception:
+            self.shared_logo_ready = True
+            self._kick()
+        return False
 
     def set_logo(self, data_url):
         data_url = data_url or ""
@@ -1254,13 +1345,15 @@ class ReportEngine:
     def request(self, kind, state, callback, logo=None):
         if logo is not None:
             self.set_logo(logo)
+        shared = bool(state.get("sharedBy")) if isinstance(state, dict) else False
+        self.set_shared_logo((state.get("sharedLogo") if isinstance(state, dict) else "") or "", shared)
         self.token += 1
         token = self.token
         self.pending = (token, kind, state, callback)
         if self.failed:
             self._finish({"error": "The report page did not open."})
             return
-        if self.ready and self.logo_ready:
+        if self.ready and self.logo_ready and self.shared_logo_ready:
             self._kick()
             return
         if not self.ready:
@@ -1274,7 +1367,7 @@ class ReportEngine:
         return False
 
     def _kick(self):
-        if not self.pending or not self.ready or not self.logo_ready:
+        if not self.pending or not self.ready or not self.logo_ready or not self.shared_logo_ready:
             return
         token, kind, state, callback = self.pending
         script = "window.__fcAdminReport(%s, %s)" % (json.dumps(kind), json.dumps(state))
@@ -2529,7 +2622,8 @@ class AdminWindow(Gtk.Window):
                 continue
             try:
                 shared = accounts.share_job(
-                    person["id"], item["kind"], item["job_id"], chosen.share_name
+                    person["id"], item["kind"], item["job_id"], chosen.share_name,
+                    logo=logo_share_data(person.get("logo", "")),
                 )
             except ValueError as exc:
                 error.set_text(str(exc))

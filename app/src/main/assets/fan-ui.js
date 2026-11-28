@@ -637,6 +637,7 @@ function setupFanTest() {
     return left !== "||" && left === key(b);
   }
   function applyFanInput(s, id) {
+    if (typeof fcSetReportLogoFromJob === "function") fcSetReportLogoFromJob(s);
     const blank = FanCalc.SKY_AUS;
     applyingFan = true;
     $("client").value = s.client || "";

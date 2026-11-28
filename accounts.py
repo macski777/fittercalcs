@@ -19,6 +19,7 @@ MAX_BODY = 1_000_000
 LOGO_PREFIX = "data:image/png;base64,"
 LOGO_MAX_CHARS = 700_000
 LOGO_MAX_BYTES = 500_000
+SHARED_LOGO_MAX_CHARS = 150_000
 ROUNDS = 210_000
 SESSION_SECONDS = 60 * 24 * 3600
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$")
@@ -206,6 +207,19 @@ def _clean_logo(value):
     if not (0 < width <= 4000 and 0 < height <= 4000):
         raise ValueError("That logo has an unsupported size.")
     return LOGO_PREFIX + base64.b64encode(raw).decode("ascii")
+
+
+def _share_logo(value):
+    """Keep a compact copy of a sender's logo inside a shared job."""
+    if not value:
+        return ""
+    try:
+        clean = _clean_logo(value)
+    except ValueError:
+        return ""
+    if len(clean) > SHARED_LOGO_MAX_CHARS:
+        return ""
+    return clean
 
 
 def _hash_password(password, salt):
@@ -530,7 +544,7 @@ def remove_job(user_id, kind, job_id="", draft=False):
         conn.close()
 
 
-_DUP_SKIP = ("id", "updated", "sharedBy")
+_DUP_SKIP = ("id", "updated", "sharedBy", "sharedLogo")
 
 
 def _job_fingerprint(rec):
@@ -593,7 +607,7 @@ def _share_id(owner_id, kind, job_id):
     return "s" + digest
 
 
-def share_job(owner_id, kind, job_id, to_name):
+def share_job(owner_id, kind, job_id, to_name, logo=None):
     """Copy one saved job onto another account. The owner's copy is left as it is."""
     if kind not in KINDS:
         raise ValueError("This report could not be shared.")
@@ -609,7 +623,7 @@ def share_job(owner_id, kind, job_id, to_name):
     try:
         conn.execute("BEGIN IMMEDIATE")
         owner = conn.execute(
-            "SELECT id, username FROM users WHERE id = ?",
+            "SELECT id, username, logo FROM users WHERE id = ?",
             (owner_id,),
         ).fetchone()
         if not owner:
@@ -639,7 +653,23 @@ def share_job(owner_id, kind, job_id, to_name):
         stored = dict(rec)
         stored["id"] = shared_id
         stored["updated"] = updated
-        stored["sharedBy"] = owner["username"]
+        sender = str(rec.get("sharedBy") or owner["username"]).strip() or owner["username"]
+        sender_logo = rec.get("sharedLogo") or ""
+        if not sender_logo:
+            if sender.lower() == str(owner["username"]).lower():
+                sender_logo = logo if logo is not None else (owner["logo"] or "")
+            else:
+                prior = conn.execute(
+                    "SELECT logo FROM users WHERE username = ? COLLATE NOCASE",
+                    (sender,),
+                ).fetchone()
+                sender_logo = (prior["logo"] if prior else "") or ""
+        sender_logo = _share_logo(sender_logo)
+        stored["sharedBy"] = sender
+        if sender_logo:
+            stored["sharedLogo"] = sender_logo
+        else:
+            stored.pop("sharedLogo", None)
         blob = json.dumps(stored, separators=(",", ":"), ensure_ascii=False)
         if len(blob) > 200_000:
             raise ValueError("That report is too large to share.")
@@ -702,6 +732,22 @@ def _sync(user_id, data):
                 if _removed_blocks(conn, user_id, kind, job_id, updated, _job_fingerprint(stored)):
                     blocked.append(stored)
                     continue
+                if stored.get("sharedBy") and not stored.get("sharedLogo"):
+                    prior_row = conn.execute(
+                        "SELECT payload FROM jobs WHERE user_id = ? AND kind = ? AND job_id = ?",
+                        (user_id, kind, job_id),
+                    ).fetchone()
+                    if prior_row:
+                        try:
+                            prior = json.loads(prior_row["payload"])
+                        except json.JSONDecodeError:
+                            prior = None
+                        if (
+                            isinstance(prior, dict)
+                            and prior.get("sharedBy") == stored.get("sharedBy")
+                            and prior.get("sharedLogo")
+                        ):
+                            stored["sharedLogo"] = prior["sharedLogo"]
                 blob = json.dumps(stored, separators=(",", ":"), ensure_ascii=False)
                 if len(blob) > 200_000:
                     continue
@@ -992,7 +1038,10 @@ def handle(method, path, data, token, ip, origin="", host=""):
         if not user:
             return _err(401, "Sign in.")
         try:
-            shared = share_job(user["id"], data.get("kind"), data.get("id"), data.get("to"))
+            shared = share_job(
+                user["id"], data.get("kind"), data.get("id"), data.get("to"),
+                logo=data.get("logo"),
+            )
         except ValueError as exc:
             return _err(400, str(exc))
         except sqlite3.Error:

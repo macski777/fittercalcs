@@ -4469,6 +4469,7 @@ function fcCollect() {
   return { jobs: jobs, known: known, drafts: drafts };
 }
 function fcBlankPumpSheet() {
+  fcSetReportLogo("", false);
   applyingPump = true;
   activeJobId = "";
   document.getElementById("jobName").value = "";
@@ -4485,6 +4486,7 @@ function fcBlankPumpSheet() {
   renderJobList();
 }
 function fcBlankHydroSheet() {
+  fcSetReportLogo("", false);
   applyingHydro = true;
   activeHydroId = "";
   document.getElementById("hcSite").value = "";
@@ -4502,6 +4504,7 @@ function fcBlankHydroSheet() {
   renderHydroJobs();
 }
 function fcBlankTankSheet() {
+  fcSetReportLogo("", false);
   applyingTank = true;
   activeTankId = "";
   document.getElementById("tkSite").value = "";
@@ -4528,6 +4531,7 @@ function fcBlankTankSheet() {
   renderTankJobs();
 }
 function fcBlankFanSheet() {
+  fcSetReportLogo("", false);
   if (window.fcHoldSave) window.fcHoldSave.fan = true;
   if (typeof applyFanInput === "function") {
     applyFanInput({ client: "", jobNo: "", enclosure: "", testDate: "", tester: "" }, "");
@@ -4541,7 +4545,7 @@ function fcBlankFanSheet() {
 }
 function fcSameBody(a, b) {
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
-  const skip = { id: true, updated: true, sharedBy: true };
+  const skip = { id: true, updated: true, sharedBy: true, sharedLogo: true };
   const keys = Object.create(null);
   Object.keys(a).forEach(k => { if (!skip[k]) keys[k] = true; });
   Object.keys(b).forEach(k => { if (!skip[k]) keys[k] = true; });
@@ -5204,7 +5208,9 @@ async function fcSendShare(kind, id, username) {
   fcShareBusy = true;
   const err = document.getElementById("shareError");
   if (err) err.textContent = "";
-  const res = await fcApi("POST", "/api/share", { kind: kind, id: id, to: username });
+  const res = await fcApi("POST", "/api/share", {
+    kind: kind, id: id, to: username, logo: fcShareLogoData()
+  });
   fcShareBusy = false;
   const box = document.getElementById("shareBox");
   if (!res || !res.ok) {
@@ -5720,6 +5726,7 @@ function flowJobSummary() {
   return flowSys().label + " · " + (last ? fmtFlow(last.q) + " " + flowUnit() : "no readings") + (v ? " · " + v.tag : "");
 }
 function applyFlowState(s, id) {
+  fcSetReportLogoFromJob(s);
   applyingFlow = true;
   activeFlowId = id || s.id || "";
   document.getElementById("flowSite").value = s.site || "";
@@ -5769,7 +5776,10 @@ function autosaveFlow() {
   if (!rec) rec = jobs.find(j => (j.site || "").trim().toLowerCase() === s.site.trim().toLowerCase());
   if (rec && fcSameBody(rec, body)) return;
   const saved = Object.assign({ id: rec ? rec.id : ("f" + Date.now()) }, body);
-  if (rec && rec.sharedBy) saved.sharedBy = rec.sharedBy;
+  if (rec && rec.sharedBy) {
+    saved.sharedBy = rec.sharedBy;
+    if (rec.sharedLogo) saved.sharedLogo = rec.sharedLogo;
+  }
   activeFlowId = upsertNamedJob(FLOW_JOBS_KEY, rec ? rec.id : "", saved,
     (a, b) => (a.site || "").trim().toLowerCase() === (b.site || "").trim().toLowerCase());
   setNamedStatus("flowSaveStatus", "Autosaved " + timeAgo(s.updated));
@@ -5782,6 +5792,7 @@ function scheduleFlowSave() {
   flowSaveTimer = setTimeout(autosaveFlow, 400);
 }
 function fcBlankFlowSheet() {
+  fcSetReportLogo("", false);
   applyingFlow = true;
   activeFlowId = "";
   document.getElementById("flowSite").value = "";
@@ -6786,6 +6797,7 @@ function setPumpStatus(msg) {
   if (el) el.textContent = msg || "";
 }
 function applyPumpState(s, id) {
+  fcSetReportLogoFromJob(s);
   applyingPump = true;
   document.getElementById("jobName").value = s.jobName || "";
   document.getElementById("testYear").value = s.year || new Date().getFullYear();
@@ -6822,7 +6834,10 @@ function autosavePump() {
     pts: s.pts,
     updated: s.updated
   };
-  if (i >= 0 && jobs[i].sharedBy) rec.sharedBy = jobs[i].sharedBy;
+  if (i >= 0 && jobs[i].sharedBy) {
+    rec.sharedBy = jobs[i].sharedBy;
+    if (jobs[i].sharedLogo) rec.sharedLogo = jobs[i].sharedLogo;
+  }
   if (i >= 0 && fcSameBody(jobs[i], rec)) return;
   try { localStorage.setItem(DRAFT_KEY, JSON.stringify(s)); } catch (e) {}
   fcScheduleSync();
@@ -6946,6 +6961,10 @@ let skipBrandLogo = false;
 let companyLogoData = "";
 let companyLogoImg = null;
 let companyLogoDarkPlate = false;
+let reportLogoData = "";
+let reportLogoImg = null;
+let reportLogoDarkPlate = false;
+let reportLogoShared = false;
 const COMPANY_LOGO_MAX_W = 600;
 const COMPANY_LOGO_MAX_H = 240;
 const COMPANY_LOGO_MAX_CHARS = 600000;
@@ -6953,6 +6972,56 @@ const COMPANY_LOGO_MAX_CHARS = 600000;
 function fcLogoName() {
   if (fcUser && fcUser.username) return fcUser.username;
   try { return localStorage.getItem("fc-user") || "local"; } catch (e) { return "local"; }
+}
+function fcSetReportLogo(dataUrl, shared) {
+  dataUrl = String(dataUrl || "").trim();
+  shared = !!shared;
+  if (dataUrl === reportLogoData && shared === reportLogoShared && (!dataUrl || !shared || reportLogoImg)) return;
+  reportLogoData = dataUrl;
+  reportLogoShared = shared;
+  if (!dataUrl) {
+    reportLogoImg = null;
+    reportLogoDarkPlate = false;
+    redrawBrandedCharts();
+    return;
+  }
+  const img = new Image();
+  img.onload = function () {
+    if (reportLogoData !== dataUrl || !reportLogoShared) return;
+    reportLogoImg = img;
+    reportLogoDarkPlate = fcAnalyseCompanyLogo(img);
+    redrawBrandedCharts();
+  };
+  img.onerror = function () {
+    if (reportLogoData !== dataUrl) return;
+    reportLogoImg = null;
+    reportLogoDarkPlate = false;
+    redrawBrandedCharts();
+  };
+  img.src = dataUrl;
+}
+function fcSetReportLogoFromJob(s) {
+  const shared = !!(s && s.sharedBy);
+  fcSetReportLogo(shared ? (s.sharedLogo || "") : "", shared);
+}
+function fcShareLogoData() {
+  if (companyLogoData && companyLogoData.length <= 140000) return companyLogoData;
+  if (!companyLogoImg || !companyLogoImg.naturalWidth) return "";
+  let scale = Math.min(1, 420 / companyLogoImg.naturalWidth, 168 / companyLogoImg.naturalHeight);
+  for (let i = 0; i < 8; i++) {
+    const cw = Math.max(1, Math.round(companyLogoImg.naturalWidth * scale));
+    const ch = Math.max(1, Math.round(companyLogoImg.naturalHeight * scale));
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(companyLogoImg, 0, 0, cw, ch);
+    const data = c.toDataURL("image/png");
+    if (data.length <= 140000 || (cw <= 80 && ch <= 80)) return data.length <= 140000 ? data : "";
+    scale *= 0.8;
+  }
+  return "";
 }
 function fcLogoKey(name) {
   return "fc-logo:" + (name || "local");
@@ -7021,7 +7090,10 @@ function fcAnalyseCompanyLogo(img) {
 }
 function drawCompanyLogoPlate(ctx, w, hBar, redLine) {
   if (window.skipCompanyLogo) return false;
-  if (!companyLogoImg || !companyLogoImg.complete || !companyLogoImg.naturalWidth) return false;
+  const useShared = reportLogoShared && !window.fcForceOwnLogo;
+  const img = useShared ? reportLogoImg : companyLogoImg;
+  const darkPlate = useShared ? reportLogoDarkPlate : companyLogoDarkPlate;
+  if (!img || !img.complete || !img.naturalWidth) return false;
   const s = Math.max(1, hBar / 96);
   const bottom = redLine == null ? Math.max(3, Math.round(3 * s)) : redLine;
   const pad = Math.max(5, Math.round(7 * s));
@@ -7030,23 +7102,23 @@ function drawCompanyLogoPlate(ctx, w, hBar, redLine) {
   const innerW = Math.max(10, maxPlateW - pad * 2);
   const innerH = Math.max(10, maxPlateH - pad * 2);
   if (maxPlateH < 24) return false;
-  let scale = Math.min(innerW / companyLogoImg.naturalWidth, innerH / companyLogoImg.naturalHeight);
+  let scale = Math.min(innerW / img.naturalWidth, innerH / img.naturalHeight);
   scale = Math.min(scale, 3);
   if (!(scale > 0)) return false;
-  const lw = Math.max(1, Math.round(companyLogoImg.naturalWidth * scale));
-  const lh = Math.max(1, Math.round(companyLogoImg.naturalHeight * scale));
+  const lw = Math.max(1, Math.round(img.naturalWidth * scale));
+  const lh = Math.max(1, Math.round(img.naturalHeight * scale));
   const plateW = lw + pad * 2;
   const plateH = lh + pad * 2;
   const x = Math.round((w - plateW) / 2);
   const y = Math.round((hBar - bottom - plateH) / 2);
   ctx.save();
-  ctx.fillStyle = companyLogoDarkPlate ? "#2b2520" : "#ffffff";
-  ctx.strokeStyle = companyLogoDarkPlate ? "#6a5a4a" : "#d7cbbd";
+  ctx.fillStyle = darkPlate ? "#2b2520" : "#ffffff";
+  ctx.strokeStyle = darkPlate ? "#6a5a4a" : "#d7cbbd";
   ctx.lineWidth = Math.max(1, s);
   roundRectPath(ctx, x, y, plateW, plateH, Math.max(4, Math.round(8 * s)));
   ctx.fill();
   ctx.stroke();
-  ctx.drawImage(companyLogoImg, x + pad, y + pad, lw, lh);
+  ctx.drawImage(img, x + pad, y + pad, lw, lh);
   ctx.restore();
   return true;
 }
@@ -7056,9 +7128,13 @@ function fcDrawLogoPreview() {
   const ctx = c.getContext("2d");
   skipBrandLogo = false;
   window.skipBrandLogo = false;
+  window.fcForceOwnLogo = true;
   try {
     drawBrandHeader(ctx, c.width, c.height, "REPORT");
-  } catch (e) {}
+  } catch (e) {
+  } finally {
+    window.fcForceOwnLogo = false;
+  }
 }
 function fcRenderAccountPage() {
   const name = fcUser && fcUser.username ? fcUser.username : "";
@@ -7240,6 +7316,15 @@ window.fcAdminSetLogo = function (dataUrl) {
 window.fcAdminLogoReady = function () {
   return JSON.stringify({
     ready: !companyLogoData || !!(companyLogoImg && companyLogoImg.complete && companyLogoImg.naturalWidth)
+  });
+};
+window.fcAdminSetSharedLogo = function (dataUrl, shared) {
+  fcSetReportLogo(String(dataUrl || ""), !!shared);
+  return "ok";
+};
+window.fcAdminSharedLogoReady = function () {
+  return JSON.stringify({
+    ready: !reportLogoShared || !reportLogoData || !!(reportLogoImg && reportLogoImg.complete && reportLogoImg.naturalWidth)
   });
 };
 
@@ -8117,7 +8202,10 @@ function upsertNamedJob(key, activeId, rec, same) {
   if (i < 0) i = jobs.findIndex(j => same(j, rec));
   if (i >= 0 && fcSameBody(jobs[i], rec)) return jobs[i].id;
   rec.id = i >= 0 ? jobs[i].id : (rec.id || String(Date.now()));
-  if (i >= 0 && jobs[i].sharedBy) rec.sharedBy = jobs[i].sharedBy;
+  if (i >= 0 && jobs[i].sharedBy) {
+    rec.sharedBy = jobs[i].sharedBy;
+    if (jobs[i].sharedLogo) rec.sharedLogo = jobs[i].sharedLogo;
+  }
   if (i >= 0) jobs[i] = rec;
   else jobs.unshift(rec);
   jobs.sort((a, b) => (b.updated || 0) - (a.updated || 0));
@@ -8206,6 +8294,7 @@ function hydroJobSummary() {
   return size + " " + s.set.label + " · " + s.total.toFixed(0) + " kPa" + tag;
 }
 function applyHydroInput(s, id) {
+  fcSetReportLogoFromJob(s);
   applyingHydro = true;
   document.getElementById("hcSite").value = s.site || "";
   hcSched = (s.sched && DATA[s.sched]) ? s.sched : "asMed";
@@ -8356,6 +8445,7 @@ function syncTankChips() {
   syncTankSysUi();
 }
 function applyTankInput(s, id) {
+  fcSetReportLogoFromJob(s);
   applyingTank = true;
   document.getElementById("tkSite").value = s.site || "";
   tkCount = Math.max(1, Math.min(4, +s.count || 1));

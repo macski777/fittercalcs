@@ -60,6 +60,8 @@ The logo appears at the top centre of every report banner — Pump, Flow, Pipe L
 
 **Fitter-Hub** shows each person's logo in **Accounts** and uses it when it redraws a saved report or sends one by email. Use **Set logo…** / **Clear logo** there to manage a person's logo from the PC.
 
+A **shared report carries a compact copy of the sender's logo**. The recipient sees that logo on the report even if they have their own, so a forwarded report still shows where it came from. Re-sharing keeps the original sender's mark.
+
 ## Install on Android
 
 1. Download [FitterCalcs.apk](https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk).
