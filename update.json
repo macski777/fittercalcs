@@ -3,5 +3,5 @@
   "versionName": "4.7.0",
   "apkUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.7.0/FitterCalcs.apk",
   "winUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.7/FitterCalcs-Setup.exe",
-  "notes": "4.7.0: Comments on the Account page now go to Fitter-Hub Feedback. Reply from Fitter-Hub; offline comments send when the phone reconnects. Windows 4.7.0 is available too."
+  "notes": "4.7.0: Comments on the Account page go to Fitter-Hub Feedback. Reply from Fitter-Hub; a comment is saved and retried if the server drops while sending. Windows 4.7.0 is available too."
 }

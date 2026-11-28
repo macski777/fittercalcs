@@ -63,7 +63,7 @@ The logo appears at the top centre of every report banner — Pump, Flow, Pipe L
 
 ## Comments
 
-**Account → Comments** sends a suggestion or a problem report to the FitterCalcs server. The comment is private to the author and admins; it records the account name, app version and platform (Android app, browser or desktop). Comments are rate-limited per account and retried automatically when a phone saves one while offline.
+**Account → Comments** sends a suggestion or a problem report to the FitterCalcs server. The comment is private to the author and admins; it records the account name, app version and platform (Android app, browser or desktop). Comments are rate-limited per account. If the server drops while the account page is open, the comment is kept on the device and retried when the connection returns; starting the app fully offline opens the local calculator without the server account.
 
 In **Fitter-Hub**, open the **Feedback** tab to see new comments. Mark one **Seen** or **Done**, write a reply, or jump to the person's account. Replies appear under **Your recent comments** on the phone the next time the account page opens.
 
