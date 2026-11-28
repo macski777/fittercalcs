@@ -27,8 +27,8 @@ android {
         applicationId 'com.sprinkler.pipechart'
         minSdk 24
         targetSdk 34
-        versionCode 80
-        versionName '4.5.1'
+        versionCode 81
+        versionName '4.6.0'
     }
 
     signingConfigs {

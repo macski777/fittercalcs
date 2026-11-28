@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <strong>Current version: 4.5.1</strong><br>
+  <strong>Current version: 4.6.0</strong><br>
   <a href="https://github.com/macski777/fittercalcs/releases/latest">Download FitterCalcs.apk</a>
   ·
   <a href="https://github.com/macski777/fittercalcs/releases/tag/v2.46">Windows</a>
@@ -40,19 +40,27 @@ The app opens on a dashboard. Each tile opens a group, and each tool sits one ta
 | **Calculators** | Pipe Loss, Annubar, Tanks, Fan Test |
 | **Flow testing** | Pump, Hydrant flow, Sprinkler flow |
 | **AS-1851** | Routine service lookup |
+| **Account** | Signed-in name and company logo for reports |
 
 <p align="center"><img src="docs/home.png" width="320" alt="FitterCalcs home dashboard"></p>
 
 - Each tile carries a live drawing with callouts: pipe size and wall, flange bolt size, tank level in kL, and your pump curve with its duty pressure.
 - The back arrow returns one level; Android back does the same, then exits from the dashboard.
 - A red **Ask Stillo** tile opens the document assistant; it appears only for accounts with assistant access.
+- The **Account** tile opens account settings. Add a company logo once and it prints at the top centre of every Pump, Flow, Pipe Loss, Tanks, and Fan Test report you save or email.
 - The app reopens the last tool you used.
 - **Swipe left or right** to move between tools in the same group (Pipe ↔ Flange, Pump → Hydrant flow → Sprinkler flow) and between groups. Swipes stop at the ends.
 - Tap a chart to enlarge it; back closes the chart before leaving the page.
 
+## Company logo
+
+**Account → Company logo** takes a PNG, JPG, or WebP image and keeps it with the signed-in account. The logo is scaled and stored on the device, then synced to the server so the same account sees it on every phone and PC. A transparent PNG works best on the dark report banner; the app chooses a light or dark backing plate automatically so the logo stays readable.
+
+The logo appears at the top centre of every report banner — Pump, Flow, Pipe Loss, Tanks, and Fan Test. Picking an image on the phone needs the **4.6.0** Android build; set it from a browser and the phone will still show it in reports.
+
 ## Install on Android
 
-1. Download [FitterCalcs.apk](https://github.com/macski777/fittercalcs/releases/download/v4.5.1/FitterCalcs.apk).
+1. Download [FitterCalcs.apk](https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk).
 2. If this phone already has FitterCalcs and Android refuses the new file, uninstall the old app once, then install this one.
 3. Open the file on the phone.
 4. Allow install from this source if Android asks.
@@ -111,6 +119,7 @@ Phones on **2.17 or older** need a one-time install of 2.18 or later (USB or thi
 | **Tanks** | 1–4 tanks, combined effective kL. Hydrants 4 h (AS 2419.1:2021 Cl 4.2.1 / Cl 4.2.6.3). Sprinklers 30/60/90 min (AS 2118.1:2017 Cl 9.3 / Cl 10.3 / Sec 11). 20 mm overflow (AS/NZS 3500.1:2021 Cl 8.3.2). Stays neutral until every tank has a size and a demand is entered. Autosave by site / job. **Save to device** writes the A4 PNG. |
 | **Flow** | Hydrant and sprinkler flow tests. Hydrants in **L/s**, sprinklers in **L/min**. Enter the measured flow and residual per outlet. A bar per requirement shows the lowest reading against what is required, and the chart pairs horizontal flow and residual bars per outlet. Every point must meet both. Autosave by site / job, A4 report, visible in Fitter-Hub. |
 | **AS-1851** | Field lookup for AS 1851-2012 routine service. System and frequency are dropdowns. Not a substitute for the Standard. |
+| **Account** | Signed-in name and a company logo. The logo is printed at the top centre of every report you save or email. |
 
 ### Pipe
 

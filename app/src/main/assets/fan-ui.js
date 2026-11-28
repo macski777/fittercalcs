@@ -428,6 +428,7 @@ function setupFanTest() {
     ctx.font = "700 18px sans-serif";
     ctx.fillStyle = "#a89b8c";
     if (ver) ctx.fillText(ver, w - m, 88);
+    if (typeof drawCompanyLogoPlate === "function") drawCompanyLogoPlate(ctx, w, 128, 6);
     ctx.textAlign = "left";
     let y = 190;
     ctx.fillStyle = "#1a1613";
@@ -528,7 +529,12 @@ function setupFanTest() {
       const press = fanSeries("pressPts");
       const dep = depressOmitted === "yes" ? [] : fanSeries("depPts");
       const scale = Math.max(0.9, Math.min(chartW / 900, chartH / 520, 1.7));
-      drawFanOn(chart.getContext("2d"), chartW, chartH, press, dep, scale);
+      window.skipCompanyLogo = true;
+      try {
+        drawFanOn(chart.getContext("2d"), chartW, chartH, press, dep, scale);
+      } finally {
+        window.skipCompanyLogo = false;
+      }
       try { chart.toDataURL("image/png"); }
       catch (e) {
         window.skipBrandLogo = true;

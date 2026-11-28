@@ -1,11 +1,14 @@
 """Accounts and per-person job history for the FitterCalcs server."""
 
+import base64
+import binascii
 import hashlib
 import json
 import os
 import re
 import secrets
 import sqlite3
+import struct
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -13,6 +16,9 @@ from urllib.parse import urlsplit
 DB = Path(os.environ.get("FITTERCALCS_DB") or (Path.home() / ".local/share/fittercalcs/accounts.db"))
 KINDS = ("pump", "hydro", "tank", "fan", "flow")
 MAX_BODY = 1_000_000
+LOGO_PREFIX = "data:image/png;base64,"
+LOGO_MAX_CHARS = 700_000
+LOGO_MAX_BYTES = 500_000
 ROUNDS = 210_000
 SESSION_SECONDS = 60 * 24 * 3600
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$")
@@ -80,6 +86,8 @@ def init_db():
         columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
         if "email" not in columns:
             conn.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")
+        if "logo" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN logo TEXT NOT NULL DEFAULT ''")
         removed_cols = {row[1] for row in conn.execute("PRAGMA table_info(removed)")}
         if "fingerprint" not in removed_cols:
             conn.execute(
@@ -175,6 +183,31 @@ def _clean_password(value):
     return password
 
 
+def _clean_logo(value):
+    """Validate and normalise a company logo sent as a PNG data URL."""
+    if not isinstance(value, str):
+        raise ValueError("Choose a PNG image for the logo.")
+    text = value.strip()
+    if not text:
+        return ""
+    if len(text) > LOGO_MAX_CHARS:
+        raise ValueError("That logo is too large. Use a smaller image.")
+    if not text.startswith(LOGO_PREFIX):
+        raise ValueError("Use a PNG image for the logo.")
+    try:
+        raw = base64.b64decode(text[len(LOGO_PREFIX):], validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("That logo could not be read. Try another image.") from None
+    if len(raw) > LOGO_MAX_BYTES:
+        raise ValueError("That logo is too large. Use a smaller image.")
+    if len(raw) < 24 or not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("Use a PNG image for the logo.")
+    width, height = struct.unpack(">II", raw[16:24])
+    if not (0 < width <= 4000 and 0 < height <= 4000):
+        raise ValueError("That logo has an unsupported size.")
+    return LOGO_PREFIX + base64.b64encode(raw).decode("ascii")
+
+
 def _hash_password(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, ROUNDS)
 
@@ -214,7 +247,7 @@ def _insert_user(conn, username, password, admin):
         )
     except sqlite3.IntegrityError as exc:
         raise ValueError("That name is already in use.") from exc
-    return {"id": cur.lastrowid, "username": name, "admin": bool(admin)}
+    return {"id": cur.lastrowid, "username": name, "admin": bool(admin), "logo": ""}
 
 
 def _new_session(conn, user_id):
@@ -234,7 +267,7 @@ def _user_for_token(token):
     conn = connect()
     try:
         row = conn.execute(
-            """SELECT users.id, users.username, users.is_admin, sessions.expires_at
+            """SELECT users.id, users.username, users.is_admin, users.logo, sessions.expires_at
                FROM sessions JOIN users ON users.id = sessions.user_id
                WHERE sessions.token_hash = ?""",
             (digest,),
@@ -245,7 +278,12 @@ def _user_for_token(token):
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (digest,))
             conn.commit()
             return None
-        return {"id": row["id"], "username": row["username"], "admin": bool(row["is_admin"])}
+        return {
+            "id": row["id"],
+            "username": row["username"],
+            "admin": bool(row["is_admin"]),
+            "logo": row["logo"] or "",
+        }
     finally:
         conn.close()
 
@@ -261,7 +299,7 @@ def _check_password(username, password):
     conn = connect()
     try:
         row = conn.execute(
-            "SELECT id, username, password_hash, salt, is_admin FROM users WHERE username = ? COLLATE NOCASE",
+            "SELECT id, username, password_hash, salt, is_admin, logo FROM users WHERE username = ? COLLATE NOCASE",
             (name,),
         ).fetchone()
     finally:
@@ -276,7 +314,12 @@ def _check_password(username, password):
     got = _hash_password(password, salt)
     if not secrets.compare_digest(got, expect):
         return None
-    return {"id": row["id"], "username": row["username"], "admin": bool(row["is_admin"])}
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "admin": bool(row["is_admin"]),
+        "logo": row["logo"] or "",
+    }
 
 
 def reset_password(user_id, password):
@@ -795,7 +838,7 @@ def handle(method, path, data, token, ip, origin="", host=""):
             conn.close()
         _clear_fails(ip)
         return _ok(
-            {"username": created["username"], "admin": True},
+            {"username": created["username"], "admin": True, "logo": ""},
             session=session,
         )
     if path == "/api/login" and method == "POST":
@@ -813,7 +856,7 @@ def handle(method, path, data, token, ip, origin="", host=""):
             conn.close()
         _clear_fails(ip)
         return _ok(
-            {"username": found["username"], "admin": found["admin"]},
+            {"username": found["username"], "admin": found["admin"], "logo": found["logo"]},
             session=session,
         )
     if path == "/api/register" and method == "POST":
@@ -841,7 +884,7 @@ def handle(method, path, data, token, ip, origin="", host=""):
             conn.close()
         _note_reg(ip)
         return _ok(
-            {"username": created["username"], "admin": False},
+            {"username": created["username"], "admin": False, "logo": ""},
             session=session,
         )
     if path == "/api/logout" and method == "POST":
@@ -857,7 +900,27 @@ def handle(method, path, data, token, ip, origin="", host=""):
     if path == "/api/me" and method == "GET":
         if not user:
             return _err(401, "Sign in.")
-        return _ok({"username": user["username"], "admin": user["admin"]})
+        return _ok({
+            "username": user["username"],
+            "admin": user["admin"],
+            "logo": user.get("logo", ""),
+        })
+    if path == "/api/profile" and method == "POST":
+        if not user:
+            return _err(401, "Sign in.")
+        if "logo" not in data:
+            return _err(400, "No logo was sent.")
+        try:
+            logo = _clean_logo(data.get("logo"))
+        except ValueError as exc:
+            return _err(400, str(exc))
+        conn = connect()
+        try:
+            conn.execute("UPDATE users SET logo = ? WHERE id = ?", (logo, user["id"]))
+            conn.commit()
+        finally:
+            conn.close()
+        return _ok({"ok": True})
     if path == "/api/users" and method == "GET":
         if not user:
             return _err(401, "Sign in.")

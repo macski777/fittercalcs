@@ -23,6 +23,8 @@ import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceError;
 import android.webkit.WebSettings;
@@ -59,7 +61,9 @@ public class MainActivity extends Activity {
     private SpeechRecognizer recognizer;
     private boolean recognizing;
     private boolean assistantOverlayOpen;
+    private ValueCallback<Uri[]> filePathCallback;
     private static final int REQ_RECORD_AUDIO = 92;
+    private static final int REQ_PICK_IMAGE = 93;
     private static final int REQ_VOICE_INPUT = 94;
     private static final String LOCAL_PAGE = "file:///android_asset/index.html";
 
@@ -99,6 +103,25 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) loadLocal();
+            }
+        });
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                filePathCallback = callback;
+                Intent intent = params != null ? params.createIntent() : new Intent(Intent.ACTION_GET_CONTENT);
+                if (intent == null) intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                if (intent.getType() == null) intent.setType("image/*");
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "Choose company logo"), REQ_PICK_IMAGE);
+                } catch (ActivityNotFoundException e) {
+                    filePathCallback = null;
+                    Toast.makeText(MainActivity.this, "No file picker on this phone", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+                return true;
             }
         });
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
@@ -377,6 +400,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_IMAGE) {
+            if (filePathCallback != null) {
+                Uri[] result = null;
+                if (resultCode == RESULT_OK && data != null) {
+                    result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                }
+                filePathCallback.onReceiveValue(result);
+                filePathCallback = null;
+            }
+            return;
+        }
         if (requestCode != REQ_VOICE_INPUT) return;
         String text = "";
         if (data != null) {
@@ -502,6 +536,11 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface
+        public boolean canPickImage() {
+            return true;
+        }
+
         @JavascriptInterface
         public void savePng(String dataUrl, String filename) {
             pendingAction = "save";

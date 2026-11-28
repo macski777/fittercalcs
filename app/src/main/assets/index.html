@@ -395,7 +395,13 @@
     .acc-calc { --acc: #e8b86d; }
     .acc-flows { --acc: #e08a4a; }
     .acc-ref { --acc: #cbb79a; }
+    .acc-account { --acc: #8fc9b0; }
     .acc-stillo { --acc: #d1243a; }
+    .acc-account .pill {
+      background: rgba(143, 201, 176, 0.12);
+      border-color: rgba(143, 201, 176, 0.3);
+      color: #a8dfc8;
+    }
     .acc-stillo .pill {
       background: rgba(209, 36, 58, 0.16);
       border-color: rgba(209, 36, 58, 0.45);
@@ -416,6 +422,39 @@
       display: block;
       filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
     }
+    .thumb.thumb-account {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #14110f;
+      border-color: #4a4038;
+    }
+    .thumb.thumb-account svg {
+      width: 36px;
+      height: 36px;
+      color: #8fc9b0;
+    }
+    .logo-preview {
+      background: #14110f;
+      border: 1px solid #4a4038;
+      border-radius: 14px;
+      padding: 8px;
+      margin: 0 0 12px;
+    }
+    .logo-preview canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+    }
+    .account-logo-actions { flex-wrap: wrap; }
+    .account-logo-actions button { flex: 1 1 10rem; }
+    #acctName, #acctDetail, #acctLogoState { display: block; }
+    #acctDetail { margin-top: 2px; }
+    #logoStatus { min-height: 1.3em; margin-top: -2px; }
+    #logoStatus[data-tone="ok"] { color: #7dcea0; }
+    #logoStatus[data-tone="bad"] { color: #ff9aa6; }
+    #logoStatus[data-tone="wait"] { color: var(--gold); }
     .home-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -1287,6 +1326,16 @@
         </span>
         <span class="pill">Reference</span>
       </button>
+      <button type="button" class="home-tile acc-account" data-page="account">
+        <span class="thumb thumb-account" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.4 3.1-6 7-6s7 2.6 7 6"/></svg>
+        </span>
+        <span class="tile-text">
+          <b>Account</b>
+          <span id="accountTileSub">Your name · company logo for reports</span>
+        </span>
+        <span class="pill">Settings</span>
+      </button>
       <button type="button" class="home-tile acc-stillo hidden" id="fcaHomeTile">
         <span class="thumb thumb-stillo" aria-hidden="true"><img src="stillo.png" alt="" /></span>
         <span class="tile-text">
@@ -1296,6 +1345,39 @@
         <span class="pill">Assistant</span>
       </button>
     </div>
+  </div>
+
+  <div id="page-account" class="page">
+    <section class="visual">
+      <div class="visual-top">
+        <strong>Account</strong>
+        <span id="acctMode">This device</span>
+      </div>
+      <div class="stats" style="grid-template-columns:1fr 1fr;">
+        <div class="stat">
+          <label>Signed in as</label>
+          <b id="acctName">—</b>
+          <small id="acctDetail">This device</small>
+        </div>
+        <div class="stat">
+          <label>Company logo</label>
+          <b id="acctLogoState">Not set</b>
+          <small>Top centre of reports</small>
+        </div>
+      </div>
+    </section>
+    <h2>Company logo</h2>
+    <p class="notes">Your logo is printed at the top centre of every report you save or email — Pump, Flow, Pipe Loss, Tanks and Fan Test. Use a PNG, JPG or WebP. A transparent PNG works best on the dark banner.</p>
+    <div class="logo-preview">
+      <canvas id="logoPreview" width="900" height="120" aria-label="Report banner preview"></canvas>
+    </div>
+    <input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+    <div class="actions account-logo-actions">
+      <button type="button" id="logoPick">Choose image</button>
+      <button type="button" id="logoRemove" class="ghost">Remove logo</button>
+    </div>
+    <p id="logoStatus" class="notes"></p>
+    <p class="notes"><strong>Signed-in accounts:</strong> the logo follows your account to every device. Offline, the copy on this device is used.</p>
   </div>
 
   <div id="page-sizes" class="page">
@@ -2011,8 +2093,8 @@
 <script src="fan-calc.js"></script>
 <script src="fan-ui.js"></script>
 <script>
-const APP_VERSION = "4.5.1";
-const APP_BUILD = 56;
+const APP_VERSION = "4.6.0";
+const APP_BUILD = 81;
 const FAN_KEY = "fittercalcs-ft";
 function fanOn() {
   try { return localStorage.getItem(FAN_KEY) === "1"; } catch (e) { return false; }
@@ -3588,14 +3670,15 @@ const PAGE_PARENT = {
   pipe: "sizes", flange: "sizes",
   hydro: "calc", annubar: "calc", tanks: "calc", fantest: "calc",
   pump: "flows", flow: "flows",
-  as1851: "home",
+  as1851: "home", account: "home",
   sizes: "home", calc: "home", flows: "home",
   home: ""
 };
 const PAGE_LABEL = {
   home: "Home", sizes: "Sizes", calc: "Calculators", flows: "Flow testing",
   pipe: "Pipe", flange: "Flange", hydro: "Pipe Loss", annubar: "Annubar",
-  tanks: "Tanks", fantest: "Fan Test", pump: "Pump", flow: "Flow", as1851: "AS-1851"
+  tanks: "Tanks", fantest: "Fan Test", pump: "Pump", flow: "Flow", as1851: "AS-1851",
+  account: "Account"
 };
 const SECTION_ORDER = ["sizes", "calc", "flows"];
 const SWIPE_SECTIONS = {
@@ -3604,7 +3687,7 @@ const SWIPE_SECTIONS = {
   flows: [{ page: "pump" }, { page: "flow", system: "hydrant" }, { page: "flow", system: "sprinkler" }]
 };
 const ALL_PAGES = ["home", "sizes", "calc", "flows", "pipe", "annubar", "flange",
-  "pump", "hydro", "tanks", "flow", "as1851", "fantest"];
+  "pump", "hydro", "tanks", "flow", "as1851", "fantest", "account"];
 
 const FC_THUMB_W = 288;
 const FC_THUMB_H = 224;
@@ -3971,6 +4054,10 @@ function showPage(page) {
   } else if (page === "as1851") {
     document.getElementById("appSub").innerHTML = "Routine service of fire protection systems<br>What is in AS 1851 · frequencies · typical field checks";
     renderAS1851();
+  } else if (page === "account") {
+    document.getElementById("appSub").innerHTML = "Account • company logo for reports<br>Saved with your name on the server";
+    fcRenderAccountPage();
+    fcDrawLogoPreview();
   } else if (page === "fantest") {
     document.getElementById("appSub").innerHTML = "Room integrity • door fan • gaseous suppression<br>ISO 14520-1 Annex E • AS ISO 14520 • AS 1851-2012";
   } else if (page === "home") {
@@ -4682,6 +4769,7 @@ function fcForgetOtherUser(username) {
 }
 function fcShowSignedOut(needed) {
   fcUser = null;
+  fcApplyCompanyLogo("", false);
   const gate = document.getElementById("accountGate");
   const heading = document.getElementById("gateHeading");
   const setup = document.getElementById("setupForm");
@@ -4703,6 +4791,7 @@ function fcShowSignedOut(needed) {
 }
 function fcShowSignedIn(me) {
   fcUser = me;
+  fcAdoptCompanyLogo(typeof me.logo === "string" ? me.logo : "");
   const gate = document.getElementById("accountGate");
   const reg = document.getElementById("registerForm");
   const on = document.getElementById("accountOn");
@@ -5200,7 +5289,10 @@ function fcInstallPull() {
   });
 }
 async function fcBoot() {
-  if (!fcOnServer()) return;
+  if (!fcOnServer()) {
+    fcAdoptCompanyLogo("");
+    return;
+  }
   const gate = document.getElementById("accountGate");
   if (gate) gate.hidden = false;
   const setup = await fcApi("GET", "/api/setup");
@@ -6023,6 +6115,7 @@ function setup() {
   setupHydro();
   setupTanks();
   setupAS1851();
+  setupAccount();
   if (typeof setupFanTest === "function") setupFanTest();
   if (fanOn()) revealFanTab();
   const buildEl = document.getElementById("appBuild");
@@ -6848,6 +6941,296 @@ if (document.fonts && document.fonts.ready) {
 }
 let skipBrandLogo = false;
 
+/* ------------------------------------------------------- Company logo */
+let companyLogoData = "";
+let companyLogoImg = null;
+let companyLogoDarkPlate = false;
+const COMPANY_LOGO_MAX_W = 600;
+const COMPANY_LOGO_MAX_H = 240;
+const COMPANY_LOGO_MAX_CHARS = 600000;
+
+function fcLogoName() {
+  if (fcUser && fcUser.username) return fcUser.username;
+  try { return localStorage.getItem("fc-user") || "local"; } catch (e) { return "local"; }
+}
+function fcLogoKey(name) {
+  return "fc-logo:" + (name || "local");
+}
+function fcLogoLocalGet(name) {
+  try { return localStorage.getItem(fcLogoKey(name)) || ""; } catch (e) { return ""; }
+}
+function fcLogoLocalSet(name, value) {
+  try {
+    if (value) localStorage.setItem(fcLogoKey(name), value);
+    else localStorage.removeItem(fcLogoKey(name));
+  } catch (e) {}
+}
+function fcLogoMirrorGet() {
+  try { return localStorage.getItem("fc-logo-local") || ""; } catch (e) { return ""; }
+}
+function fcLogoMirrorSet(value) {
+  try {
+    if (value) localStorage.setItem("fc-logo-local", value);
+    else localStorage.removeItem("fc-logo-local");
+  } catch (e) {}
+}
+function fcStoreCompanyLogo(dataUrl) {
+  const name = fcLogoName();
+  fcLogoLocalSet(name, dataUrl);
+  fcLogoMirrorSet(dataUrl);
+}
+function fcLogoPickerBroken() {
+  return !!window.OnlyFitters && !window.FitterCalcsPC &&
+    typeof window.OnlyFitters.canPickImage !== "function";
+}
+function fcLogoStatus(text, tone) {
+  const el = document.getElementById("logoStatus");
+  if (!el) return;
+  el.textContent = text || "";
+  if (tone) el.setAttribute("data-tone", tone);
+  else el.removeAttribute("data-tone");
+}
+function fcAnalyseCompanyLogo(img) {
+  try {
+    const side = Math.min(160, Math.max(img.naturalWidth, img.naturalHeight));
+    const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const cw = Math.max(1, Math.round(img.naturalWidth * scale));
+    const ch = Math.max(1, Math.round(img.naturalHeight * scale));
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, cw, ch);
+    const data = ctx.getImageData(0, 0, cw, ch).data;
+    let opaque = 0;
+    let lum = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] > 32) {
+        opaque++;
+        lum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      }
+    }
+    if (!opaque) return false;
+    const coverage = opaque / (cw * ch);
+    const mean = lum / opaque;
+    return coverage < 0.85 && mean > 175;
+  } catch (e) {
+    return false;
+  }
+}
+function drawCompanyLogoPlate(ctx, w, hBar, redLine) {
+  if (window.skipCompanyLogo) return false;
+  if (!companyLogoImg || !companyLogoImg.complete || !companyLogoImg.naturalWidth) return false;
+  const s = Math.max(1, hBar / 96);
+  const bottom = redLine == null ? Math.max(3, Math.round(3 * s)) : redLine;
+  const pad = Math.max(5, Math.round(7 * s));
+  const maxPlateH = hBar - bottom - Math.round(8 * s);
+  const maxPlateW = Math.max(60, Math.round(w * 0.32));
+  const innerW = Math.max(10, maxPlateW - pad * 2);
+  const innerH = Math.max(10, maxPlateH - pad * 2);
+  if (maxPlateH < 24) return false;
+  let scale = Math.min(innerW / companyLogoImg.naturalWidth, innerH / companyLogoImg.naturalHeight);
+  scale = Math.min(scale, 3);
+  if (!(scale > 0)) return false;
+  const lw = Math.max(1, Math.round(companyLogoImg.naturalWidth * scale));
+  const lh = Math.max(1, Math.round(companyLogoImg.naturalHeight * scale));
+  const plateW = lw + pad * 2;
+  const plateH = lh + pad * 2;
+  const x = Math.round((w - plateW) / 2);
+  const y = Math.round((hBar - bottom - plateH) / 2);
+  ctx.save();
+  ctx.fillStyle = companyLogoDarkPlate ? "#2b2520" : "#ffffff";
+  ctx.strokeStyle = companyLogoDarkPlate ? "#6a5a4a" : "#d7cbbd";
+  ctx.lineWidth = Math.max(1, s);
+  roundRectPath(ctx, x, y, plateW, plateH, Math.max(4, Math.round(8 * s)));
+  ctx.fill();
+  ctx.stroke();
+  ctx.drawImage(companyLogoImg, x + pad, y + pad, lw, lh);
+  ctx.restore();
+  return true;
+}
+function fcDrawLogoPreview() {
+  const c = document.getElementById("logoPreview");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  skipBrandLogo = false;
+  try {
+    drawBrandHeader(ctx, c.width, c.height, "REPORT");
+  } catch (e) {}
+}
+function fcRenderAccountPage() {
+  const name = fcUser && fcUser.username ? fcUser.username : "";
+  const nameEl = document.getElementById("acctName");
+  const detail = document.getElementById("acctDetail");
+  const mode = document.getElementById("acctMode");
+  const state = document.getElementById("acctLogoState");
+  const tileSub = document.getElementById("accountTileSub");
+  const pick = document.getElementById("logoPick");
+  const remove = document.getElementById("logoRemove");
+  if (nameEl) nameEl.textContent = name || "This device";
+  if (detail) detail.textContent = name ? "Signed in to the server" : "Offline / no account";
+  if (mode) mode.textContent = name ? "Server account" : "This device";
+  if (state) state.textContent = companyLogoData ? "Set" : "Not set";
+  if (tileSub) tileSub.textContent = name ? (name + " · company logo for reports") : "Your name · company logo for reports";
+  if (pick) {
+    const broken = fcLogoPickerBroken();
+    pick.disabled = broken;
+    pick.title = broken ? "Update FitterCalcs to choose a logo on this phone." : "";
+    if (broken) {
+      fcLogoStatus("Update FitterCalcs to choose a logo on this phone. You can also set it from a browser.", "wait");
+    }
+  }
+  if (remove) remove.disabled = !companyLogoData;
+}
+function fcApplyCompanyLogo(dataUrl, persist) {
+  dataUrl = String(dataUrl || "").trim();
+  const name = fcLogoName();
+  companyLogoData = dataUrl;
+  if (!dataUrl) {
+    companyLogoImg = null;
+    companyLogoDarkPlate = false;
+    if (persist) {
+      fcLogoLocalSet(name, "");
+      fcLogoMirrorSet("");
+    }
+    redrawBrandedCharts();
+    fcDrawLogoPreview();
+    fcRenderAccountPage();
+    return;
+  }
+  const img = new Image();
+  img.onload = function () {
+    if (companyLogoData !== dataUrl) return;
+    companyLogoImg = img;
+    companyLogoDarkPlate = fcAnalyseCompanyLogo(img);
+    redrawBrandedCharts();
+    fcDrawLogoPreview();
+    fcRenderAccountPage();
+  };
+  img.onerror = function () {
+    if (companyLogoData !== dataUrl) return;
+    companyLogoData = "";
+    companyLogoImg = null;
+    companyLogoDarkPlate = false;
+    if (persist) {
+      fcLogoLocalSet(name, "");
+      fcLogoMirrorSet("");
+    }
+    fcDrawLogoPreview();
+    fcRenderAccountPage();
+  };
+  img.src = dataUrl;
+  if (persist) {
+    fcLogoLocalSet(name, dataUrl);
+    fcLogoMirrorSet(dataUrl);
+  }
+  fcDrawLogoPreview();
+  fcRenderAccountPage();
+}
+function fcAdoptCompanyLogo(serverLogo) {
+  const name = fcLogoName();
+  const server = typeof serverLogo === "string" ? serverLogo.trim() : "";
+  const local = fcLogoLocalGet(name) || (name === "local" ? fcLogoMirrorGet() : "");
+  const chosen = server || local;
+  if (server) fcStoreCompanyLogo(server);
+  fcApplyCompanyLogo(chosen, false);
+  fcRenderAccountPage();
+}
+function fcReadLogoFile(file) {
+  return new Promise(function (resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function () { resolve(String(reader.result || "")); };
+    reader.onerror = function () { reject(new Error("That file could not be read.")); };
+    reader.readAsDataURL(file);
+  });
+}
+function fcLoadLogoImage(src) {
+  return new Promise(function (resolve, reject) {
+    const img = new Image();
+    img.onload = function () { resolve(img); };
+    img.onerror = function () { reject(new Error("Use a PNG, JPG or WebP image.")); };
+    img.src = src;
+  });
+}
+async function fcProcessLogoFile(file) {
+  if (!file) throw new Error("Choose an image.");
+  if (file.size > 12 * 1024 * 1024) throw new Error("That image is too large. Use one under 12 MB.");
+  if (file.type === "image/svg+xml") throw new Error("Use a PNG or JPG image, not SVG.");
+  const src = await fcReadLogoFile(file);
+  const img = await fcLoadLogoImage(src);
+  const baseScale = Math.min(1, COMPANY_LOGO_MAX_W / img.naturalWidth, COMPANY_LOGO_MAX_H / img.naturalHeight);
+  let scale = baseScale;
+  for (let i = 0; i < 8; i++) {
+    const cw = Math.max(1, Math.round(img.naturalWidth * scale));
+    const ch = Math.max(1, Math.round(img.naturalHeight * scale));
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(img, 0, 0, cw, ch);
+    const data = c.toDataURL("image/png");
+    if (data.length <= COMPANY_LOGO_MAX_CHARS || (cw <= 90 && ch <= 90)) return data;
+    scale *= 0.8;
+  }
+  throw new Error("That logo is too detailed. Use a smaller image.");
+}
+async function fcSaveCompanyLogo(dataUrl) {
+  dataUrl = String(dataUrl || "");
+  fcApplyCompanyLogo(dataUrl, true);
+  const removing = !dataUrl;
+  if (fcUser && fcOnServer()) {
+    const res = await fcApi("POST", "/api/profile", { logo: dataUrl });
+    if (res && res.ok) {
+      fcUser.logo = dataUrl;
+      fcLogoStatus(removing ? "Logo removed from your account." : "Saved to your account.", "ok");
+    } else if (res && res.status === 401) {
+      fcLogoStatus("Saved on this device. Sign in again to save it to your account.", "bad");
+    } else {
+      fcLogoStatus("Saved on this device. The server could not be reached.", "bad");
+    }
+  } else {
+    fcLogoStatus(removing ? "Logo removed from this device." : "Saved on this device. Sign in to keep it with your account.", "ok");
+  }
+  fcRenderAccountPage();
+}
+function setupAccount() {
+  const pick = document.getElementById("logoPick");
+  const file = document.getElementById("logoFile");
+  const remove = document.getElementById("logoRemove");
+  if (pick && file) {
+    pick.onclick = function () {
+      if (fcLogoPickerBroken()) {
+        fcLogoStatus("Update FitterCalcs to choose a logo on this phone. You can also set it from a browser.", "wait");
+        return;
+      }
+      file.click();
+    };
+  }
+  if (file) {
+    file.onchange = async function () {
+      const chosen = file.files && file.files[0];
+      file.value = "";
+      if (!chosen) return;
+      fcLogoStatus("Preparing image…", "wait");
+      try {
+        const dataUrl = await fcProcessLogoFile(chosen);
+        await fcSaveCompanyLogo(dataUrl);
+      } catch (e) {
+        fcLogoStatus((e && e.message) ? e.message : "That image could not be used.", "bad");
+      }
+    };
+  }
+  if (remove) {
+    remove.onclick = async function () {
+      if (!companyLogoData) return;
+      fcLogoStatus("Removing…", "wait");
+      await fcSaveCompanyLogo("");
+    };
+  }
+  fcAdoptCompanyLogo("");
+}
+
 function fillTracked(ctx, text, x, y, extra) {
   let cx = x;
   for (let i = 0; i < text.length; i++) {
@@ -6912,6 +7295,7 @@ function drawBrandHeader(ctx, w, hBar, tagText) {
   ctx.font = "800 " + Math.round(12 * s) + "px sans-serif";
   const ver = "v" + APP_VERSION;
   ctx.fillText(ver, w - Math.round(20 * s) - ctx.measureText(ver).width, y + Math.round(38 * s));
+  drawCompanyLogoPlate(ctx, w, hBar, Math.max(3, Math.round(3 * s)));
   ctx.restore();
 }
 
