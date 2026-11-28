@@ -449,6 +449,7 @@
     }
     .account-logo-actions { flex-wrap: wrap; }
     .account-logo-actions button { flex: 1 1 10rem; }
+    .actions button:disabled { opacity: 0.45; cursor: default; }
     #acctName, #acctDetail, #acctLogoState { display: block; }
     #acctDetail { margin-top: 2px; }
     #logoStatus { min-height: 1.3em; margin-top: -2px; }
@@ -7054,6 +7055,7 @@ function fcDrawLogoPreview() {
   if (!c) return;
   const ctx = c.getContext("2d");
   skipBrandLogo = false;
+  window.skipBrandLogo = false;
   try {
     drawBrandHeader(ctx, c.width, c.height, "REPORT");
   } catch (e) {}
