@@ -1,7 +1,7 @@
 {
   "name": "fittercalcs",
-  "version": "3.0.0",
-  "versionCode": 58,
+  "version": "4.6.0",
+  "versionCode": 81,
   "description": "Field calculator for fire protection fitters",
   "author": "macski777",
   "license": "UNLICENSED",
@@ -19,6 +19,10 @@
     "appId": "com.sprinkler.pipechart",
     "productName": "FitterCalcs",
     "copyright": "FitterCalcs",
+    "artifactName": "FitterCalcs-Setup.${ext}",
+    "toolsets": {
+      "wine": "1.0.1"
+    },
     "directories": {
       "output": "dist"
     },

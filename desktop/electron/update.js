@@ -27,13 +27,13 @@ function allowedWinUrl(url) {
     return false;
   }
   if (u.protocol !== "https:" || u.hostname !== "github.com" || u.username || u.password) return false;
-  return /^\/macski777\/fittercalcs\/releases\/download\/v\d+\.\d+\/FitterCalcs-Setup\.exe$/.test(u.pathname);
+  return /^\/macski777\/fittercalcs\/releases\/download\/v\d+\.\d+(?:\.\d+)?\/FitterCalcs-Setup\.exe$/.test(u.pathname);
 }
 
 function winDownloadUrl(info) {
   if (!info) return "";
   if (info.winUrl) return allowedWinUrl(info.winUrl) ? info.winUrl : "";
-  if (!/^\d+\.\d+$/.test(info.versionName || "")) return "";
+  if (!/^\d+\.\d+(?:\.\d+)?$/.test(info.versionName || "")) return "";
   const url = "https://github.com/macski777/fittercalcs/releases/download/v" + info.versionName + "/" + WIN_ASSET;
   return allowedWinUrl(url) ? url : "";
 }

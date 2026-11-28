@@ -15,7 +15,7 @@
   <strong>Current version: 4.6.0</strong><br>
   <a href="https://github.com/macski777/fittercalcs/releases/latest">Download FitterCalcs.apk</a>
   ·
-  <a href="https://github.com/macski777/fittercalcs/releases/tag/v2.46">Windows</a>
+  <a href="https://github.com/macski777/fittercalcs/releases/tag/v4.6">Windows</a>
   ·
   <a href="https://github.com/macski777/fittercalcs/releases/tag/v2.46">Linux</a>
 </p>
@@ -74,13 +74,13 @@ Needs Android 7 or newer.
 
 ## Install on Windows
 
-1. Download [FitterCalcs-Setup.exe](https://github.com/macski777/fittercalcs/releases/download/v2.46/FitterCalcs-Setup.exe).
+1. Download [FitterCalcs-Setup.exe](https://github.com/macski777/fittercalcs/releases/download/v4.6/FitterCalcs-Setup.exe).
 2. Double-click it. No admin, no wizard — it is a portable Windows app.
 3. Pin it to the taskbar or copy it to the Desktop if you want it handy.
 
 From **2.44** the Windows app checks for a newer build when it opens. Click **Update** and it downloads the new exe, replaces this one, and restarts. Copies older than 2.44 need this one download. After that they update themselves.
 
-**Windows is still on 2.46.** The 3.x builds are Android-first; a matching Windows build will be published separately. Until then the Windows app may see the Android release version and report that the update has no Windows download.
+**Windows 4.6.0 matches the current Android release.** It loads the account, company logo, sharing, and report UI from this server when online, and keeps a bundled copy for offline use. Windows copies on **2.44–2.46** update themselves to this build.
 
 Needs 64-bit Windows 10 or 11.
 
