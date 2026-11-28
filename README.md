@@ -13,7 +13,7 @@
 
 <p align="center">
   <strong>Current version: 4.6.0</strong><br>
-  <a href="https://github.com/macski777/fittercalcs/releases/latest">Download FitterCalcs.apk</a>
+  <a href="https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk">Download FitterCalcs.apk</a>
   ·
   <a href="https://github.com/macski777/fittercalcs/releases/tag/v4.6">Windows</a>
   ·
