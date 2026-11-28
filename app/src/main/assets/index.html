@@ -456,6 +456,104 @@
     #logoStatus[data-tone="ok"] { color: #7dcea0; }
     #logoStatus[data-tone="bad"] { color: #ff9aa6; }
     #logoStatus[data-tone="wait"] { color: var(--gold); }
+    .feedback-kinds { display: flex; gap: 8px; margin: 0 0 10px; }
+    .feedback-kinds button {
+      flex: 1;
+      appearance: none;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: var(--card);
+      color: var(--muted);
+      font: inherit;
+      font-weight: 700;
+    }
+    .feedback-kinds button.on {
+      background: var(--action);
+      border-color: var(--action);
+      color: var(--on-action);
+    }
+    .field textarea {
+      width: 100%;
+      min-height: 104px;
+      resize: vertical;
+      background: #1a1613;
+      border: 1px solid var(--line);
+      color: var(--text);
+      font: inherit;
+      line-height: 1.4;
+      padding: 10px;
+      border-radius: 12px;
+    }
+    .feedback-count { color: var(--muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+    .feedback-send {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0 0;
+    }
+    .feedback-send button {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: var(--action);
+      color: var(--on-action);
+      font: inherit;
+      font-weight: 700;
+    }
+    .feedback-send button:disabled { opacity: 0.45; cursor: default; }
+    #feedbackStatus { min-height: 1.3em; margin-top: 6px; }
+    #feedbackStatus[data-tone="ok"] { color: #7dcea0; }
+    #feedbackStatus[data-tone="bad"] { color: #ff9aa6; }
+    #feedbackStatus[data-tone="wait"] { color: var(--gold); }
+    #page-account h3 { font-size: 1rem; margin: 18px 0 8px; }
+    .feedback-list { display: grid; gap: 8px; }
+    .feedback-item {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .feedback-item .meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 0.72rem;
+    }
+    .feedback-item .meta b { color: var(--text); }
+    .feedback-item .msg {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.4;
+    }
+    .feedback-status {
+      border: 1px solid var(--line);
+      border-radius: 99px;
+      padding: 1px 7px;
+      font-size: 0.66rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .feedback-status.new { color: var(--gold); border-color: #6a5533; }
+    .feedback-status.seen { color: var(--muted); }
+    .feedback-status.done { color: var(--ok); border-color: #356344; }
+    .feedback-reply {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-left: 3px solid var(--gold);
+      border-radius: 8px;
+      background: var(--bg2);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.4;
+    }
+    .feedback-reply b { color: var(--gold); }
     .home-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -1333,7 +1431,7 @@
         </span>
         <span class="tile-text">
           <b>Account</b>
-          <span id="accountTileSub">Your name · company logo for reports</span>
+          <span id="accountTileSub">Your name · logo · comments</span>
         </span>
         <span class="pill">Settings</span>
       </button>
@@ -1379,6 +1477,24 @@
     </div>
     <p id="logoStatus" class="notes"></p>
     <p class="notes"><strong>Signed-in accounts:</strong> the logo follows your account to every device. Offline, the copy on this device is used.</p>
+
+    <h2>Comments</h2>
+    <p class="notes">Send an improvement idea or report a problem. Comments are private to you and the office, and appear in Fitter-Hub with your name and app version.</p>
+    <div class="feedback-kinds" role="group" aria-label="Comment type">
+      <button type="button" class="on" data-feedback-kind="idea">Suggestion</button>
+      <button type="button" data-feedback-kind="issue">Problem</button>
+    </div>
+    <div class="field">
+      <label for="feedbackText">Your comment</label>
+      <textarea id="feedbackText" maxlength="2000" rows="4" placeholder="What were you doing, and what should change?"></textarea>
+    </div>
+    <div class="feedback-send">
+      <span id="feedbackCount" class="feedback-count">0 / 2000</span>
+      <button type="button" id="feedbackSend">Send to Fitter-Hub</button>
+    </div>
+    <p id="feedbackStatus" class="notes" role="status" aria-live="polite"></p>
+    <h3>Your recent comments</h3>
+    <div id="feedbackList" class="feedback-list"></div>
   </div>
 
   <div id="page-sizes" class="page">
@@ -2094,8 +2210,8 @@
 <script src="fan-calc.js"></script>
 <script src="fan-ui.js"></script>
 <script>
-const APP_VERSION = "4.6.0";
-const APP_BUILD = 81;
+const APP_VERSION = "4.7.0";
+const APP_BUILD = 82;
 const FAN_KEY = "fittercalcs-ft";
 function fanOn() {
   try { return localStorage.getItem(FAN_KEY) === "1"; } catch (e) { return false; }
@@ -4056,9 +4172,11 @@ function showPage(page) {
     document.getElementById("appSub").innerHTML = "Routine service of fire protection systems<br>What is in AS 1851 · frequencies · typical field checks";
     renderAS1851();
   } else if (page === "account") {
-    document.getElementById("appSub").innerHTML = "Account • company logo for reports<br>Saved with your name on the server";
+    document.getElementById("appSub").innerHTML = "Account • logo and comments<br>Saved with your name on the server";
     fcRenderAccountPage();
     fcDrawLogoPreview();
+    fcFeedbackRender();
+    fcLoadFeedback();
   } else if (page === "fantest") {
     document.getElementById("appSub").innerHTML = "Room integrity • door fan • gaseous suppression<br>ISO 14520-1 Annex E • AS ISO 14520 • AS 1851-2012";
   } else if (page === "home") {
@@ -4774,7 +4892,10 @@ function fcForgetOtherUser(username) {
 }
 function fcShowSignedOut(needed) {
   fcUser = null;
+  feedbackComments = [];
   fcApplyCompanyLogo("", false);
+  fcFeedbackRender();
+  fcFeedbackStatus("");
   const gate = document.getElementById("accountGate");
   const heading = document.getElementById("gateHeading");
   const setup = document.getElementById("setupForm");
@@ -4797,6 +4918,8 @@ function fcShowSignedOut(needed) {
 function fcShowSignedIn(me) {
   fcUser = me;
   fcAdoptCompanyLogo(typeof me.logo === "string" ? me.logo : "");
+  fcLoadFeedback();
+  fcFlushFeedbackQueue();
   const gate = document.getElementById("accountGate");
   const reg = document.getElementById("registerForm");
   const on = document.getElementById("accountOn");
@@ -4829,6 +4952,7 @@ async function fcSyncNow() {
       }
       if (fcUser) fcUser._restored = true;
       fcApply(res.data, restore);
+      fcFlushFeedbackQueue();
       if (sync) sync.textContent = "";
       return "ok";
     } finally {
@@ -5298,6 +5422,7 @@ function fcInstallPull() {
 async function fcBoot() {
   if (!fcOnServer()) {
     fcAdoptCompanyLogo("");
+    fcFeedbackRender();
     return;
   }
   const gate = document.getElementById("accountGate");
@@ -7151,7 +7276,7 @@ function fcRenderAccountPage() {
   if (detail) detail.textContent = name ? "Signed in to the server" : "Offline / no account";
   if (mode) mode.textContent = name ? "Server account" : "This device";
   if (state) state.textContent = companyLogoData ? "Set" : "Not set";
-  if (tileSub) tileSub.textContent = name ? (name + " · company logo for reports") : "Your name · company logo for reports";
+  if (tileSub) tileSub.textContent = name ? (name + " · logo · comments") : "Your name · logo · comments";
   if (pick) {
     const broken = fcLogoPickerBroken();
     pick.disabled = broken;
@@ -7309,6 +7434,238 @@ function setupAccount() {
     };
   }
   fcAdoptCompanyLogo("");
+  setupFeedback();
+}
+
+/* ---------------------------------------------------------------- Comments */
+let feedbackKind = "idea";
+let feedbackComments = [];
+let feedbackBusy = false;
+let feedbackFlushing = false;
+const FEEDBACK_QUEUE_KEY = "fc-feedback-queue";
+
+function fcFeedbackPlatform() {
+  try {
+    if (window.FCVoice && typeof window.FCVoice.available === "function" && window.FCVoice.available()) {
+      return "Android app";
+    }
+  } catch (e) {}
+  if (window.FitterCalcsPC || window.pywebview) return "Desktop";
+  return "Browser";
+}
+
+function fcFeedbackStatus(text, tone) {
+  const el = document.getElementById("feedbackStatus");
+  if (!el) return;
+  el.textContent = text || "";
+  if (tone) el.setAttribute("data-tone", tone);
+  else el.removeAttribute("data-tone");
+}
+
+function fcFeedbackSetKind(kind) {
+  feedbackKind = kind === "issue" ? "issue" : "idea";
+  document.querySelectorAll("[data-feedback-kind]").forEach(btn => {
+    const on = btn.getAttribute("data-feedback-kind") === feedbackKind;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function fcFeedbackUpdateCount() {
+  const text = document.getElementById("feedbackText");
+  const count = document.getElementById("feedbackCount");
+  if (!text || !count) return;
+  count.textContent = text.value.length + " / 2000";
+}
+
+function fcFeedbackRenderList() {
+  const host = document.getElementById("feedbackList");
+  if (!host) return;
+  if (!feedbackComments.length) {
+    host.innerHTML = '<p class="notes" style="margin:0">No comments sent yet.</p>';
+    return;
+  }
+  const statusLabel = { new: "New", seen: "Seen", done: "Done" };
+  host.innerHTML = feedbackComments.map(c => {
+    const status = statusLabel[c.status] || c.status || "";
+    const kind = c.kind === "issue" ? "Problem" : "Suggestion";
+    return `
+      <article class="feedback-item">
+        <div class="meta">
+          <b>${escPump(kind)}</b>
+          <span>${escPump(timeAgo(c.created || 0))}</span>
+          <span class="feedback-status ${escPump(c.status || "")}">${escPump(status)}</span>
+        </div>
+        <div class="msg">${escPump(c.message || "")}</div>
+        ${c.reply ? `<div class="feedback-reply"><b>Fitter-Hub reply</b><br>${escPump(c.reply)}</div>` : ""}
+      </article>`;
+  }).join("");
+}
+
+function fcFeedbackRender() {
+  const signed = !!(fcUser && fcOnServer());
+  const text = document.getElementById("feedbackText");
+  const send = document.getElementById("feedbackSend");
+  if (text) text.disabled = !signed;
+  if (send) send.disabled = !signed || feedbackBusy;
+  document.querySelectorAll("[data-feedback-kind]").forEach(btn => {
+    btn.disabled = !signed;
+  });
+  fcFeedbackSetKind(feedbackKind);
+  fcFeedbackUpdateCount();
+  if (!signed) {
+    feedbackComments = [];
+    const host = document.getElementById("feedbackList");
+    if (host) host.innerHTML = '<p class="notes" style="margin:0">Sign in to send comments to Fitter-Hub. The calculator still works offline.</p>';
+    return;
+  }
+  fcFeedbackRenderList();
+}
+
+function fcFeedbackQueueRead() {
+  try {
+    const value = JSON.parse(localStorage.getItem(FEEDBACK_QUEUE_KEY) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function fcFeedbackQueueWrite(items) {
+  try {
+    localStorage.setItem(FEEDBACK_QUEUE_KEY, JSON.stringify(items.slice(-20)));
+  } catch (e) {}
+}
+
+function fcFeedbackQueueAdd(item) {
+  const queue = fcFeedbackQueueRead();
+  queue.push(item);
+  fcFeedbackQueueWrite(queue);
+}
+
+async function fcFlushFeedbackQueue() {
+  if (feedbackFlushing || !fcUser || !fcOnServer()) return 0;
+  const queue = fcFeedbackQueueRead();
+  if (!queue.length) return 0;
+  feedbackFlushing = true;
+  let sent = 0;
+  const keep = [];
+  try {
+    for (let i = 0; i < queue.length; i++) {
+      const item = queue[i];
+      if (!item || item.username !== fcUser.username) {
+        keep.push(item);
+        continue;
+      }
+      const res = await fcApi("POST", "/api/feedback", {
+        kind: item.kind,
+        message: item.message,
+        app_version: item.app_version,
+        platform: item.platform,
+        client_id: item.client_id
+      });
+      if (res && res.ok) {
+        sent++;
+        continue;
+      }
+      keep.push(item);
+      if (!res || res.status === 401) {
+        keep.push(...queue.slice(i + 1));
+        break;
+      }
+    }
+    fcFeedbackQueueWrite(keep);
+    if (sent) {
+      await fcLoadFeedback();
+      fcFeedbackStatus("Sent " + sent + " saved comment" + (sent === 1 ? "." : "s."), "ok");
+    }
+  } finally {
+    feedbackFlushing = false;
+  }
+  return sent;
+}
+
+async function fcLoadFeedback() {
+  if (!fcUser || !fcOnServer()) {
+    fcFeedbackRender();
+    return;
+  }
+  const res = await fcApi("GET", "/api/feedback");
+  if (res && res.ok && Array.isArray(res.data.comments)) {
+    feedbackComments = res.data.comments;
+  }
+  fcFeedbackRender();
+}
+
+async function fcSubmitFeedback() {
+  if (feedbackBusy) return;
+  const textEl = document.getElementById("feedbackText");
+  if (!textEl) return;
+  const message = (textEl.value || "").trim();
+  if (!fcUser || !fcOnServer()) {
+    fcFeedbackStatus("Sign in to send comments to Fitter-Hub.", "bad");
+    return;
+  }
+  if (message.length < 4) {
+    fcFeedbackStatus("Write a little more so the comment is useful.", "bad");
+    return;
+  }
+  if (message.length > 2000) {
+    fcFeedbackStatus("Keep the comment under 2,000 characters.", "bad");
+    return;
+  }
+  const item = {
+    username: fcUser.username,
+    kind: feedbackKind,
+    message: message,
+    app_version: APP_VERSION,
+    platform: fcFeedbackPlatform(),
+    client_id: "fb-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10)
+  };
+  feedbackBusy = true;
+  fcFeedbackRender();
+  try {
+    const res = await fcApi("POST", "/api/feedback", {
+      kind: item.kind,
+      message: item.message,
+      app_version: item.app_version,
+      platform: item.platform,
+      client_id: item.client_id
+    });
+    if (res && res.ok) {
+      textEl.value = "";
+      fcFeedbackUpdateCount();
+      fcFeedbackStatus("Sent to Fitter-Hub.", "ok");
+      await fcLoadFeedback();
+    } else if (res && (res.status === 400 || res.status === 429)) {
+      fcFeedbackStatus((res.data && res.data.error) || "That comment could not be sent.", "bad");
+    } else if (res && res.status === 401) {
+      fcFeedbackStatus("Sign in again to send comments.", "bad");
+    } else {
+      fcFeedbackQueueAdd(item);
+      textEl.value = "";
+      fcFeedbackUpdateCount();
+      fcFeedbackStatus("Saved on this device. It will send when Fitter-Hub is reachable.", "wait");
+    }
+  } finally {
+    feedbackBusy = false;
+    fcFeedbackRender();
+  }
+}
+
+function setupFeedback() {
+  document.querySelectorAll("[data-feedback-kind]").forEach(btn => {
+    btn.onclick = () => {
+      fcFeedbackSetKind(btn.getAttribute("data-feedback-kind"));
+    };
+  });
+  const text = document.getElementById("feedbackText");
+  if (text) text.oninput = fcFeedbackUpdateCount;
+  const send = document.getElementById("feedbackSend");
+  if (send) send.onclick = fcSubmitFeedback;
+  fcFeedbackSetKind(feedbackKind);
+  fcFeedbackUpdateCount();
+  fcFeedbackRender();
 }
 
 window.fcAdminSetLogo = function (dataUrl) {

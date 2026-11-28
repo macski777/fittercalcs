@@ -24,6 +24,11 @@ ROUNDS = 210_000
 SESSION_SECONDS = 60 * 24 * 3600
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+FEEDBACK_KINDS = ("idea", "issue")
+FEEDBACK_STATUSES = ("new", "seen", "done")
+FEEDBACK_MAX_CHARS = 2_000
+FEEDBACK_DAILY = 10
+FEEDBACK_MAX_PER_USER = 200
 
 _fails = {}
 _regs = {}
@@ -35,6 +40,10 @@ class Result:
         self.body = body
         self.session = session
         self.clear_session = clear_session
+
+
+class FeedbackLimit(Exception):
+    """Raised when an account sends comments faster than the server allows."""
 
 
 def init_db():
@@ -82,6 +91,26 @@ def init_db():
                 PRIMARY KEY (user_id, kind, job_id),
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                client_id TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL,
+                message TEXT NOT NULL,
+                app_version TEXT NOT NULL DEFAULT '',
+                platform TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'new',
+                reply TEXT NOT NULL DEFAULT '',
+                replied_by TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                replied_at INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS feedback_client
+                ON feedback(user_id, client_id) WHERE client_id != '';
+            CREATE INDEX IF NOT EXISTS feedback_status
+                ON feedback(status, created_at);
             """
         )
         columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
@@ -842,6 +871,192 @@ def _sync(user_id, data):
         conn.close()
 
 
+def _feedback_text(value, limit):
+    """Plain text only: keep line breaks, drop control characters."""
+    text = str(value or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = "".join(ch for ch in text if ch in "\n\t" or ch >= " ")
+    text = "\n".join(line.rstrip() for line in text.split("\n")).strip()
+    return text[:limit]
+
+
+def _feedback_public(row):
+    return {
+        "id": int(row["id"]),
+        "kind": row["kind"],
+        "message": row["message"],
+        "status": row["status"],
+        "reply": row["reply"],
+        "replied_by": row["replied_by"],
+        "created": int(row["created_at"]),
+        "updated": int(row["updated_at"]),
+        "replied": int(row["replied_at"]),
+    }
+
+
+def feedback_for_user(user_id, limit=30):
+    conn = connect()
+    try:
+        rows = conn.execute(
+            """SELECT id, kind, message, status, reply, replied_by,
+                      created_at, updated_at, replied_at
+               FROM feedback WHERE user_id = ?
+               ORDER BY created_at DESC, id DESC LIMIT ?""",
+            (int(user_id), max(1, min(int(limit), 100))),
+        ).fetchall()
+        return [_feedback_public(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def create_feedback(user_id, data):
+    kind = str(data.get("kind") or "idea").strip().lower()
+    if kind not in FEEDBACK_KINDS:
+        raise ValueError("Choose Suggestion or Problem.")
+    message = _feedback_text(data.get("message"), FEEDBACK_MAX_CHARS + 1)
+    if len(message) < 4:
+        raise ValueError("Write a little more so the comment is useful.")
+    if len(message) > FEEDBACK_MAX_CHARS:
+        raise ValueError("Keep the comment under %d characters." % FEEDBACK_MAX_CHARS)
+    client_id = str(data.get("client_id") or "").strip()
+    if client_id and not ID_RE.match(client_id):
+        client_id = ""
+    app_version = _feedback_text(data.get("app_version"), 40)
+    platform = _feedback_text(data.get("platform"), 40)
+    now = int(time.time() * 1000)
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if client_id:
+            existing = conn.execute(
+                "SELECT id FROM feedback WHERE user_id = ? AND client_id = ?",
+                (int(user_id), client_id),
+            ).fetchone()
+            if existing:
+                conn.commit()
+                row = conn.execute(
+                    """SELECT id, kind, message, status, reply, replied_by,
+                              created_at, updated_at, replied_at
+                       FROM feedback WHERE id = ?""",
+                    (existing["id"],),
+                ).fetchone()
+                return _feedback_public(row)
+        total = conn.execute(
+            "SELECT COUNT(*) FROM feedback WHERE user_id = ?",
+            (int(user_id),),
+        ).fetchone()[0]
+        if total >= FEEDBACK_MAX_PER_USER:
+            raise FeedbackLimit("This account has reached its comment limit.")
+        recent = conn.execute(
+            "SELECT COUNT(*) FROM feedback WHERE user_id = ? AND created_at >= ?",
+            (int(user_id), now - 24 * 3600 * 1000),
+        ).fetchone()[0]
+        if recent >= FEEDBACK_DAILY:
+            raise FeedbackLimit("That is %d comments today. Try again tomorrow." % FEEDBACK_DAILY)
+        cur = conn.execute(
+            """INSERT INTO feedback
+               (user_id, client_id, kind, message, app_version, platform,
+                status, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (int(user_id), client_id, kind, message, app_version, platform,
+             "new", now, now),
+        )
+        conn.commit()
+        row = conn.execute(
+            """SELECT id, kind, message, status, reply, replied_by,
+                      created_at, updated_at, replied_at
+               FROM feedback WHERE id = ?""",
+            (cur.lastrowid,),
+        ).fetchone()
+        return _feedback_public(row)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def feedback_admin_list(limit=500):
+    conn = connect()
+    try:
+        rows = conn.execute(
+            """SELECT f.id, f.user_id, u.username, f.kind, f.message,
+                      f.app_version, f.platform, f.status, f.reply,
+                      f.replied_by, f.created_at, f.updated_at, f.replied_at
+               FROM feedback f JOIN users u ON u.id = f.user_id
+               ORDER BY f.created_at DESC, f.id DESC LIMIT ?""",
+            (max(1, min(int(limit), 2000)),),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def feedback_signature():
+    conn = connect()
+    try:
+        row = conn.execute(
+            """SELECT COALESCE(SUM(CASE WHEN status = 'new' THEN 1 ELSE 0 END), 0),
+                      COUNT(*), COALESCE(MAX(updated_at), 0)
+               FROM feedback"""
+        ).fetchone()
+        return (int(row[0]), int(row[1]), int(row[2]))
+    finally:
+        conn.close()
+
+
+def update_feedback(feedback_id, status=None, reply=None, by="Fitter-Hub"):
+    try:
+        feedback_id = int(feedback_id)
+    except (TypeError, ValueError):
+        raise ValueError("No such comment.") from None
+    if status is not None and status not in FEEDBACK_STATUSES:
+        raise ValueError("Unknown comment status.")
+    now = int(time.time() * 1000)
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT id FROM feedback WHERE id = ?", (feedback_id,)).fetchone()
+        if not row:
+            raise ValueError("No such comment.")
+        if status is not None:
+            conn.execute(
+                "UPDATE feedback SET status = ?, updated_at = ? WHERE id = ?",
+                (status, now, feedback_id),
+            )
+        if reply is not None:
+            text = _feedback_text(reply, FEEDBACK_MAX_CHARS + 1)
+            if len(text) > FEEDBACK_MAX_CHARS:
+                raise ValueError("Keep the reply under %d characters." % FEEDBACK_MAX_CHARS)
+            conn.execute(
+                """UPDATE feedback
+                   SET reply = ?, replied_by = ?, replied_at = ?, updated_at = ?
+                   WHERE id = ?""",
+                (text, _feedback_text(by, 40) if text else "", now if text else 0,
+                 now, feedback_id),
+            )
+        conn.execute("UPDATE feedback SET updated_at = ? WHERE id = ?", (now, feedback_id))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def delete_feedback(feedback_id):
+    try:
+        feedback_id = int(feedback_id)
+    except (TypeError, ValueError):
+        return False
+    conn = connect()
+    try:
+        cur = conn.execute("DELETE FROM feedback WHERE id = ?", (feedback_id,))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
 def _origin_ok(origin, host):
     if not origin or origin == "null":
         return not origin
@@ -967,6 +1182,22 @@ def handle(method, path, data, token, ip, origin="", host=""):
         finally:
             conn.close()
         return _ok({"ok": True})
+    if path == "/api/feedback" and method == "GET":
+        if not user:
+            return _err(401, "Sign in.")
+        return _ok({"comments": feedback_for_user(user["id"])})
+    if path == "/api/feedback" and method == "POST":
+        if not user:
+            return _err(401, "Sign in.")
+        try:
+            comment = create_feedback(user["id"], data if isinstance(data, dict) else {})
+        except FeedbackLimit as exc:
+            return _err(429, str(exc))
+        except ValueError as exc:
+            return _err(400, str(exc))
+        except sqlite3.Error:
+            return _err(500, "The server could not save that comment.")
+        return _ok({"ok": True, "comment": comment})
     if path == "/api/users" and method == "GET":
         if not user:
             return _err(401, "Sign in.")

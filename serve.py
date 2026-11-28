@@ -58,8 +58,8 @@ DOWNLOADS = {
 }
 
 INSTALL_NOTES = {
-    "FitterCalcs.apk": "Android 7 or newer, build 4.6.0, with the Account tile and company logo on every report, plus Ask Stillo voice input and read-aloud. It signs in to this server. If Android says this is a different app, uninstall the old FitterCalcs once, then open this file and allow install from this source.",
-    "FitterCalcs-Setup.exe": "64-bit Windows 10 or 11, build 4.6.0. Portable app, no admin wizard. It signs in to this server. Replace the old program with this file.",
+    "FitterCalcs.apk": "Android 7 or newer, build 4.7.0, with Account comments and the company logo on every report, plus Ask Stillo voice input and read-aloud. It signs in to this server. If Android says this is a different app, uninstall the old FitterCalcs once, then open this file and allow install from this source.",
+    "FitterCalcs-Setup.exe": "64-bit Windows 10 or 11, build 4.7.0. Portable app, no admin wizard. It signs in to this server. Replace the old program with this file.",
     "FitterCalcs-linux.tar.gz": "Linux build 2.46. It signs in to this server. Unpack it and run install.sh. Needs Python 3, GTK 3, and WebKitGTK 4.1.",
 }
 
@@ -105,7 +105,7 @@ def install_page():
 <main>
   <h1>FitterCalcs</h1>
   <p><a href="/">Open the calculator</a> in this browser.</p>
-  <p>The Android app is build 4.6.0 with the Account tile and company logo on reports. The Windows app is build 4.6.0 and the Linux installer is build 2.46. They sign in to this server. Install the one for the device. Phones on 2.18+ and Windows on 2.44+ check GitHub for newer builds when they open.</p>
+  <p>The Android and Windows apps are build 4.7.0 with Account comments and the company logo on reports. The Linux installer is build 2.46. They sign in to this server. Install the one for the device. Phones on 2.18+ and Windows on 2.44+ check GitHub for newer builds when they open.</p>
   <ul>
     %s
   </ul>

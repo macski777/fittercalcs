@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <strong>Current version: 4.6.0</strong><br>
-  <a href="https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk">Download FitterCalcs.apk</a>
+  <strong>Current version: 4.7.0</strong><br>
+  <a href="https://github.com/macski777/fittercalcs/releases/download/v4.7.0/FitterCalcs.apk">Download FitterCalcs.apk</a>
   ·
-  <a href="https://github.com/macski777/fittercalcs/releases/tag/v4.6">Windows</a>
+  <a href="https://github.com/macski777/fittercalcs/releases/tag/v4.7">Windows</a>
   ·
   <a href="https://github.com/macski777/fittercalcs/releases/tag/v2.46">Linux</a>
 </p>
@@ -40,7 +40,7 @@ The app opens on a dashboard. Each tile opens a group, and each tool sits one ta
 | **Calculators** | Pipe Loss, Annubar, Tanks, Fan Test |
 | **Flow testing** | Pump, Hydrant flow, Sprinkler flow |
 | **AS-1851** | Routine service lookup |
-| **Account** | Signed-in name and company logo for reports |
+| **Account** | Signed-in name, company logo, and comments |
 
 <p align="center"><img src="docs/home.png" width="320" alt="FitterCalcs home dashboard"></p>
 
@@ -48,6 +48,7 @@ The app opens on a dashboard. Each tile opens a group, and each tool sits one ta
 - The back arrow returns one level; Android back does the same, then exits from the dashboard.
 - A red **Ask Stillo** tile opens the document assistant; it appears only for accounts with assistant access.
 - The **Account** tile opens account settings. Add a company logo once and it prints at the top centre of every Pump, Flow, Pipe Loss, Tanks, and Fan Test report you save or email.
+- The same page has **Comments**: send an improvement idea or report a problem straight to **Fitter-Hub → Feedback** on the office PC. Each account sees its own comments and any reply.
 - The app reopens the last tool you used.
 - **Swipe left or right** to move between tools in the same group (Pipe ↔ Flange, Pump → Hydrant flow → Sprinkler flow) and between groups. Swipes stop at the ends.
 - Tap a chart to enlarge it; back closes the chart before leaving the page.
@@ -60,11 +61,17 @@ The logo appears at the top centre of every report banner — Pump, Flow, Pipe L
 
 **Fitter-Hub** shows each person's logo in **Accounts** and uses it when it redraws a saved report or sends one by email. Use **Set logo…** / **Clear logo** there to manage a person's logo from the PC.
 
+## Comments
+
+**Account → Comments** sends a suggestion or a problem report to the FitterCalcs server. The comment is private to the author and admins; it records the account name, app version and platform (Android app, browser or desktop). Comments are rate-limited per account and retried automatically when a phone saves one while offline.
+
+In **Fitter-Hub**, open the **Feedback** tab to see new comments. Mark one **Seen** or **Done**, write a reply, or jump to the person's account. Replies appear under **Your recent comments** on the phone the next time the account page opens.
+
 A **shared report carries a compact copy of the sender's logo**. The recipient sees that logo on the report even if they have their own, so a forwarded report still shows where it came from. Re-sharing keeps the original sender's mark.
 
 ## Install on Android
 
-1. Download [FitterCalcs.apk](https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk).
+1. Download [FitterCalcs.apk](https://github.com/macski777/fittercalcs/releases/download/v4.7.0/FitterCalcs.apk).
 2. If this phone already has FitterCalcs and Android refuses the new file, uninstall the old app once, then install this one.
 3. Open the file on the phone.
 4. Allow install from this source if Android asks.
@@ -74,13 +81,13 @@ Needs Android 7 or newer.
 
 ## Install on Windows
 
-1. Download [FitterCalcs-Setup.exe](https://github.com/macski777/fittercalcs/releases/download/v4.6/FitterCalcs-Setup.exe).
+1. Download [FitterCalcs-Setup.exe](https://github.com/macski777/fittercalcs/releases/download/v4.7/FitterCalcs-Setup.exe).
 2. Double-click it. No admin, no wizard — it is a portable Windows app.
 3. Pin it to the taskbar or copy it to the Desktop if you want it handy.
 
 From **2.44** the Windows app checks for a newer build when it opens. Click **Update** and it downloads the new exe, replaces this one, and restarts. Copies older than 2.44 need this one download. After that they update themselves.
 
-**Windows 4.6.0 matches the current Android release.** It loads the account, company logo, sharing, and report UI from this server when online, and keeps a bundled copy for offline use. Windows copies on **2.44–2.46** update themselves to this build.
+**Windows 4.7.0 matches the current Android release.** It loads the account, company logo, comments, sharing, and report UI from this server when online, and keeps a bundled copy for offline use. Windows copies on **2.44–2.46** update themselves to this build.
 
 Needs 64-bit Windows 10 or 11.
 
@@ -123,7 +130,7 @@ Phones on **2.17 or older** need a one-time install of 2.18 or later (USB or thi
 | **Tanks** | 1–4 tanks, combined effective kL. Hydrants 4 h (AS 2419.1:2021 Cl 4.2.1 / Cl 4.2.6.3). Sprinklers 30/60/90 min (AS 2118.1:2017 Cl 9.3 / Cl 10.3 / Sec 11). 20 mm overflow (AS/NZS 3500.1:2021 Cl 8.3.2). Stays neutral until every tank has a size and a demand is entered. Autosave by site / job. **Save to device** writes the A4 PNG. |
 | **Flow** | Hydrant and sprinkler flow tests. Hydrants in **L/s**, sprinklers in **L/min**. Enter the measured flow and residual per outlet. A bar per requirement shows the lowest reading against what is required, and the chart pairs horizontal flow and residual bars per outlet. Every point must meet both. Autosave by site / job, A4 report, visible in Fitter-Hub. |
 | **AS-1851** | Field lookup for AS 1851-2012 routine service. System and frequency are dropdowns. Not a substitute for the Standard. |
-| **Account** | Signed-in name and a company logo. The logo is printed at the top centre of every report you save or email. |
+| **Account** | Signed-in name, a company logo, and comments. The logo is printed at the top centre of every report you save or email; comments go to Fitter-Hub. |
 
 ### Pipe
 
@@ -221,6 +228,14 @@ The assistant is a search aid, not a substitute for the current Standard. The ph
 ## Field use
 
 This is a site tool, not a certified hydraulic design or a replacement for mill cut sheets, probe charts, or the current Standard. Confirm before you cut, drill, or sign off a test.
+
+## Tests
+
+Comments, accounts, calibration and sync helpers have a small standard-library test suite:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## Publish a new version (maintainer)
 

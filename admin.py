@@ -139,6 +139,22 @@ APP_CSS = b"""
     font-family: monospace;
     font-size: 13px;
 }
+.fittercalcs .feedback-idea,
+.fittercalcs .feedback-done {
+    color: #7dcea0;
+    font-weight: 700;
+}
+.fittercalcs .feedback-issue {
+    color: #ff9aa6;
+    font-weight: 700;
+}
+.fittercalcs .feedback-new {
+    color: #e8b86d;
+    font-weight: 700;
+}
+.fittercalcs .feedback-seen {
+    color: #a89b8c;
+}
 .fittercalcs list {
     background-color: #1c1815;
 }
@@ -921,6 +937,12 @@ def load_people():
             """SELECT id, username, is_admin, created_at, email, logo
                FROM users ORDER BY username COLLATE NOCASE"""
         ).fetchall()
+        feedback_counts = {
+            row[0]: int(row[1])
+            for row in conn.execute(
+                "SELECT user_id, COUNT(*) FROM feedback GROUP BY user_id"
+            )
+        }
         kind_order = {name: index for index, (name, _label) in enumerate(KINDS)}
         for user_id, username, is_admin, created_at, email, logo in rows:
             files = []
@@ -947,6 +969,7 @@ def load_people():
                 "email": email or "",
                 "logo": logo or "",
                 "created": when(created_at),
+                "feedback": feedback_counts.get(user_id, 0),
                 "files": files,
             })
         return people
@@ -966,12 +989,29 @@ def person_summary(person, stillo=None):
         bits.append(person["email"])
     if person.get("logo"):
         bits.append("Logo")
+    if person.get("feedback"):
+        count = int(person["feedback"])
+        bits.append("%d comment%s" % (count, "" if count == 1 else "s"))
     bits.append("%d saved" % saved)
     if drafts:
         bits.append("%d draft%s" % (drafts, "" if drafts == 1 else "s"))
     if person["created"]:
         bits.append("since %s" % person["created"])
     return " · ".join(bits)
+
+
+FEEDBACK_KIND_LABEL = {"idea": "Idea", "issue": "Problem"}
+FEEDBACK_STATUS_LABEL = {"new": "New", "seen": "Seen", "done": "Done"}
+
+
+def load_feedback():
+    items = accounts.feedback_admin_list()
+    for item in items:
+        item["kind_label"] = FEEDBACK_KIND_LABEL.get(item["kind"], item["kind"])
+        item["status_label"] = FEEDBACK_STATUS_LABEL.get(item["status"], item["status"])
+        item["created"] = when(item["created_at"])
+        item["replied"] = when(item["replied_at"])
+    return items
 
 
 def logo_pixbuf(data_url, max_w=40, max_h=40):
@@ -1425,6 +1465,11 @@ class AdminWindow(Gtk.Window):
         self._page_loaded = False
         self._calc_pending = None
         self.reports = ReportEngine()
+        self.feedback_items = []
+        self._selected_feedback = None
+        self._feedback_filter = "all"
+        self._feedback_sig = None
+        self.feedback_reply_dirty = False
 
         header = Gtk.HeaderBar()
         header.set_show_close_button(True)
@@ -1610,6 +1655,7 @@ class AdminWindow(Gtk.Window):
         pane.pack1(people_box, False, False)
         pane.pack2(files_box, True, False)
         self.accounts_pane = pane
+        feedback_page = self._build_feedback_page()
         self._build_calculator()
         calc_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         bar = Gtk.Box(spacing=12)
@@ -1631,6 +1677,7 @@ class AdminWindow(Gtk.Window):
         self.stack.set_vexpand(True)
         self.stack.add_named(calc_page, "calculator")
         self.stack.add_named(pane, "accounts")
+        self.stack.add_named(feedback_page, "feedback")
         self.stack.set_visible_child_name("calculator")
         switch = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         switch.get_style_context().add_class("linked")
@@ -1638,19 +1685,35 @@ class AdminWindow(Gtk.Window):
         self.calc_mode.set_mode(False)
         self.account_mode = Gtk.RadioButton.new_with_label_from_widget(self.calc_mode, "Accounts")
         self.account_mode.set_mode(False)
+        self.feedback_mode = Gtk.RadioButton.new_with_label_from_widget(self.calc_mode, "Feedback")
+        self.feedback_mode.set_mode(False)
         switch.pack_start(self.calc_mode, False, False, 0)
         switch.pack_start(self.account_mode, False, False, 0)
+        switch.pack_start(self.feedback_mode, False, False, 0)
         self.header.pack_end(switch)
         self.calc_mode.connect("toggled", self.on_hub_page, "calculator")
         self.account_mode.connect("toggled", self.on_hub_page, "accounts")
+        self.feedback_mode.connect("toggled", self.on_hub_page, "feedback")
         self.add(self.stack)
         self.reload()
+        self.reload_feedback()
         self.calc_timer = GLib.timeout_add(800, self.poll_calculator)
         self.accounts_timer = GLib.timeout_add(4000, self.auto_refresh_accounts)
         self.connect("map", self.on_map)
         self.connect("destroy", self.on_window_destroy)
 
     def auto_refresh_accounts(self):
+        try:
+            feedback_sig = accounts.feedback_signature()
+        except sqlite3.Error:
+            feedback_sig = None
+        if feedback_sig != self._feedback_sig:
+            self._feedback_sig = feedback_sig
+            if (self.stack.get_visible_child_name() == "feedback"
+                    and not self.feedback_reply_dirty):
+                self.reload_feedback()
+            else:
+                self.update_feedback_badge()
         if self.stack.get_visible_child_name() == "accounts":
             current = accounts_signature()
             if current != getattr(self, "_accounts_sig", None):
@@ -1764,6 +1827,421 @@ class AdminWindow(Gtk.Window):
         self.update_stillo_control(person)
         self.request_calculator()
 
+    def _build_feedback_page(self):
+        pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+        pane.set_position(360)
+        pane.set_wide_handle(True)
+
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        left.set_margin_top(12)
+        left.set_margin_bottom(12)
+        left.set_margin_start(12)
+        left.set_margin_end(6)
+        head = Gtk.Box(spacing=6)
+        label = Gtk.Label(label="Comments", xalign=0)
+        label.get_style_context().add_class("heading")
+        label.set_hexpand(True)
+        self.feedback_count_label = Gtk.Label(label="", xalign=1)
+        self.feedback_count_label.get_style_context().add_class("dim")
+        refresh = Gtk.Button.new_with_label("Refresh")
+        refresh.set_tooltip_text("Reload comments from the server database")
+        refresh.connect("clicked", lambda _button: self.reload_feedback())
+        head.pack_start(label, True, True, 0)
+        head.pack_start(self.feedback_count_label, False, False, 0)
+        head.pack_start(refresh, False, False, 0)
+        left.pack_start(head, False, False, 0)
+
+        filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        filter_box.get_style_context().add_class("linked")
+        filter_group = None
+        for key, text in (("all", "All"), ("new", "New"), ("issue", "Problems"), ("idea", "Ideas")):
+            button = Gtk.RadioButton.new_with_label_from_widget(filter_group, text)
+            button.set_mode(False)
+            filter_group = button
+            button.connect("toggled", self.on_feedback_filter, key)
+            filter_box.pack_start(button, False, False, 0)
+        left.pack_start(filter_box, False, False, 0)
+
+        self.feedback_list = Gtk.ListBox()
+        self.feedback_list.set_selection_mode(Gtk.SelectionMode.BROWSE)
+        self.feedback_list.connect("row-selected", self.on_feedback_select)
+        feedback_scroll = Gtk.ScrolledWindow()
+        feedback_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        feedback_scroll.set_vexpand(True)
+        feedback_scroll.add(self.feedback_list)
+        left.pack_start(feedback_scroll, True, True, 0)
+        hint = Gtk.Label(
+            label="Comments sent from Account → Comments on a phone or browser.",
+            xalign=0,
+        )
+        hint.set_line_wrap(True)
+        hint.get_style_context().add_class("dim")
+        left.pack_start(hint, False, False, 0)
+
+        detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        detail.set_margin_top(12)
+        detail.set_margin_bottom(12)
+        detail.set_margin_start(6)
+        detail.set_margin_end(12)
+        self.feedback_heading = Gtk.Label(label="Select a comment", xalign=0)
+        self.feedback_heading.set_line_wrap(True)
+        self.feedback_heading.get_style_context().add_class("title")
+        self.feedback_state = Gtk.Label(label="", xalign=0)
+        self.feedback_state.set_line_wrap(True)
+        self.feedback_state.get_style_context().add_class("dim")
+        self.feedback_message = Gtk.TextView()
+        self.feedback_message.set_editable(False)
+        self.feedback_message.set_cursor_visible(False)
+        self.feedback_message.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.feedback_message.set_left_margin(10)
+        self.feedback_message.set_right_margin(10)
+        self.feedback_message.set_top_margin(10)
+        self.feedback_message.set_bottom_margin(10)
+        message_scroll = Gtk.ScrolledWindow()
+        message_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        message_scroll.set_min_content_height(170)
+        message_scroll.add(self.feedback_message)
+
+        reply_label = Gtk.Label(label="Reply to this person", xalign=0)
+        reply_label.get_style_context().add_class("heading")
+        self.feedback_reply = Gtk.TextView()
+        self.feedback_reply.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.feedback_reply.set_left_margin(10)
+        self.feedback_reply.set_right_margin(10)
+        self.feedback_reply.set_top_margin(8)
+        self.feedback_reply.set_bottom_margin(8)
+        self.feedback_reply.set_size_request(-1, 105)
+        self.feedback_reply.get_buffer().connect("changed", self.on_feedback_reply_changed)
+        reply_scroll = Gtk.ScrolledWindow()
+        reply_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        reply_scroll.set_min_content_height(105)
+        reply_scroll.add(self.feedback_reply)
+        self.feedback_saved_reply = Gtk.Label(label="", xalign=0)
+        self.feedback_saved_reply.set_line_wrap(True)
+        self.feedback_saved_reply.set_selectable(True)
+        self.feedback_saved_reply.get_style_context().add_class("dim")
+        self.feedback_saved_reply.set_no_show_all(True)
+        self.feedback_saved_reply.hide()
+
+        actions = Gtk.Box(spacing=6)
+        self.feedback_seen_btn = Gtk.Button.new_with_label("Mark seen")
+        self.feedback_seen_btn.connect("clicked", lambda _button: self.set_feedback_status("seen"))
+        self.feedback_done_btn = Gtk.Button.new_with_label("Mark done")
+        self.feedback_done_btn.connect("clicked", lambda _button: self.toggle_feedback_done())
+        self.feedback_reply_btn = Gtk.Button.new_with_label("Send reply")
+        self.feedback_reply_btn.connect("clicked", lambda _button: self.save_feedback_reply())
+        self.feedback_delete_btn = Gtk.Button.new_with_label("Delete")
+        self.feedback_delete_btn.connect("clicked", lambda _button: self.delete_feedback())
+        for button in (
+            self.feedback_seen_btn,
+            self.feedback_done_btn,
+            self.feedback_reply_btn,
+            self.feedback_delete_btn,
+        ):
+            button.set_sensitive(False)
+            actions.pack_start(button, False, False, 0)
+        self.feedback_account_btn = Gtk.Button.new_with_label("Show account")
+        self.feedback_account_btn.set_sensitive(False)
+        self.feedback_account_btn.connect("clicked", lambda _button: self.show_feedback_account())
+        more = Gtk.Box(spacing=6)
+        more.pack_start(self.feedback_account_btn, False, False, 0)
+        self.feedback_action_status = Gtk.Label(label="", xalign=0)
+        self.feedback_action_status.set_line_wrap(True)
+        self.feedback_action_status.get_style_context().add_class("dim")
+
+        detail.pack_start(self.feedback_heading, False, False, 0)
+        detail.pack_start(self.feedback_state, False, False, 0)
+        detail.pack_start(message_scroll, True, True, 0)
+        detail.pack_start(reply_label, False, False, 0)
+        detail.pack_start(reply_scroll, False, False, 0)
+        detail.pack_start(self.feedback_saved_reply, False, False, 0)
+        detail.pack_start(actions, False, False, 0)
+        detail.pack_start(more, False, False, 0)
+        detail.pack_start(self.feedback_action_status, False, False, 0)
+        pane.pack1(left, False, False)
+        pane.pack2(detail, True, False)
+        return pane
+
+    def on_feedback_filter(self, button, key):
+        if not button.get_active():
+            return
+        self._feedback_filter = key
+        self.reload_feedback()
+
+    def _feedback_visible(self):
+        if self._feedback_filter == "all":
+            return list(self.feedback_items)
+        return [item for item in self.feedback_items if item["status"] == self._feedback_filter
+                or item["kind"] == self._feedback_filter]
+
+    def reload_feedback(self):
+        keep = self._selected_feedback
+        self.feedback_items = load_feedback()
+        self.feedback_reply_dirty = False
+        self.feedback_list.handler_block_by_func(self.on_feedback_select)
+        selected = None
+        try:
+            self.clear_list(self.feedback_list)
+            visible = self._feedback_visible()
+            if not visible:
+                self.feedback_list.add(self.note_row("No comments match this filter."))
+            else:
+                for item in visible:
+                    row = self.feedback_row(item)
+                    self.feedback_list.add(row)
+                    if item["id"] == keep:
+                        selected = row
+                self.feedback_list.show_all()
+                selected = selected or self.feedback_list.get_row_at_index(0)
+        finally:
+            self.feedback_list.handler_unblock_by_func(self.on_feedback_select)
+        if selected is not None:
+            self.feedback_list.select_row(selected)
+        else:
+            self.on_feedback_select(self.feedback_list, None)
+        new_count = sum(1 for item in self.feedback_items if item["status"] == "new")
+        self.feedback_count_label.set_text(
+            "%d comment%s · %d new" % (
+                len(self.feedback_items),
+                "" if len(self.feedback_items) == 1 else "s",
+                new_count,
+            )
+        )
+        self.update_feedback_badge(new_count)
+        try:
+            self._feedback_sig = accounts.feedback_signature()
+        except sqlite3.Error:
+            self._feedback_sig = None
+
+    def feedback_row(self, item):
+        row = Gtk.ListBoxRow()
+        row.feedback = item
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.set_margin_top(8)
+        box.set_margin_bottom(8)
+        box.set_margin_start(10)
+        box.set_margin_end(10)
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        kind = Gtk.Label(label=item["kind_label"].upper(), xalign=0)
+        kind.get_style_context().add_class("feedback-" + item["kind"])
+        name = Gtk.Label(label=item["username"], xalign=0)
+        name.get_style_context().add_class("title")
+        name.set_hexpand(True)
+        status = Gtk.Label(label=item["status_label"], xalign=1)
+        status.get_style_context().add_class("feedback-" + item["status"])
+        top.pack_start(kind, False, False, 0)
+        top.pack_start(name, True, True, 0)
+        top.pack_end(status, False, False, 0)
+        first = str(item["message"] or "").splitlines()[0:1]
+        snippet = (first[0] if first else "").strip()
+        if len(snippet) > 90:
+            snippet = snippet[:89] + "…"
+        text = Gtk.Label(label=snippet or "(no text)", xalign=0)
+        text.get_style_context().add_class("dim")
+        text.set_line_wrap(True)
+        text.set_max_width_chars(40)
+        stamp = Gtk.Label(label=item["created"] or "", xalign=0)
+        stamp.get_style_context().add_class("dim")
+        box.pack_start(top, False, False, 0)
+        box.pack_start(text, False, False, 0)
+        box.pack_start(stamp, False, False, 0)
+        row.add(box)
+        row.status_label = status
+        return row
+
+    def current_feedback(self):
+        for item in self.feedback_items:
+            if item["id"] == self._selected_feedback:
+                return item
+        return None
+
+    def on_feedback_select(self, _list, row):
+        item = getattr(row, "feedback", None) if row else None
+        self._selected_feedback = item["id"] if item else None
+        self.feedback_reply_dirty = False
+        self.feedback_action_status.set_text("")
+        if not item:
+            self.feedback_heading.set_text("Select a comment")
+            self.feedback_state.set_text("")
+            self.set_feedback_message("")
+            self.feedback_reply.get_buffer().set_text("")
+            self.feedback_saved_reply.hide()
+            self.feedback_action_status.set_text("")
+            for button in (
+                self.feedback_seen_btn,
+                self.feedback_done_btn,
+                self.feedback_reply_btn,
+                self.feedback_delete_btn,
+                self.feedback_account_btn,
+            ):
+                button.set_sensitive(False)
+            return
+        self.set_feedback_message(item["message"])
+        self.feedback_reply.get_buffer().set_text(item["reply"] or "")
+        self.feedback_reply_dirty = False
+        self.render_feedback_detail(item)
+
+    def render_feedback_detail(self, item):
+        self.feedback_heading.set_text(
+            "%s from %s" % (item["kind_label"], item["username"])
+        )
+        meta = [item["status_label"]]
+        if item["created"]:
+            meta.append(item["created"])
+        if item["app_version"]:
+            meta.append("v" + item["app_version"])
+        if item["platform"]:
+            meta.append(item["platform"])
+        self.feedback_state.set_text(" · ".join(meta))
+        context = self.feedback_state.get_style_context()
+        for name in ("feedback-new", "feedback-seen", "feedback-done"):
+            context.remove_class(name)
+        context.add_class("feedback-" + item["status"])
+        if item["reply"]:
+            self.feedback_saved_reply.set_text(
+                "Sent reply%s:\n%s" % (
+                    " by " + item["replied_by"] if item["replied_by"] else "",
+                    item["reply"],
+                )
+            )
+            self.feedback_saved_reply.show()
+        else:
+            self.feedback_saved_reply.hide()
+        self.feedback_seen_btn.set_sensitive(item["status"] == "new")
+        self.feedback_done_btn.set_sensitive(True)
+        self.feedback_done_btn.set_label("Reopen" if item["status"] == "done" else "Mark done")
+        self.feedback_reply_btn.set_sensitive(True)
+        self.feedback_delete_btn.set_sensitive(True)
+        self.feedback_account_btn.set_sensitive(True)
+
+    def set_feedback_message(self, text):
+        self.feedback_message.get_buffer().set_text(text or "")
+
+    def on_feedback_reply_changed(self, _buffer):
+        if self._selected_feedback:
+            self.feedback_reply_dirty = True
+
+    def set_feedback_status(self, status):
+        item = self.current_feedback()
+        if not item:
+            return
+        try:
+            accounts.update_feedback(item["id"], status=status, by="Fitter-Hub")
+        except (ValueError, sqlite3.Error) as exc:
+            self.notice(str(exc))
+            return
+        item["status"] = status
+        item["status_label"] = FEEDBACK_STATUS_LABEL.get(status, status)
+        self.update_feedback_row(item)
+        self.render_feedback_detail(item)
+        self.feedback_action_status.set_text("Marked %s." % item["status_label"].lower())
+        self.update_feedback_badge()
+
+    def toggle_feedback_done(self):
+        item = self.current_feedback()
+        if not item:
+            return
+        self.set_feedback_status("seen" if item["status"] == "done" else "done")
+
+    def save_feedback_reply(self):
+        item = self.current_feedback()
+        if not item:
+            return
+        buf = self.feedback_reply.get_buffer()
+        text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True).strip()
+        if len(text) > accounts.FEEDBACK_MAX_CHARS:
+            self.notice("Keep the reply under %d characters." % accounts.FEEDBACK_MAX_CHARS)
+            return
+        try:
+            accounts.update_feedback(
+                item["id"],
+                reply=text,
+                status="seen" if text and item["status"] == "new" else None,
+                by="Fitter-Hub",
+            )
+        except (ValueError, sqlite3.Error) as exc:
+            self.notice(str(exc))
+            return
+        item["reply"] = text
+        item["replied_by"] = "Fitter-Hub" if text else ""
+        if text and item["status"] == "new":
+            item["status"] = "seen"
+            item["status_label"] = FEEDBACK_STATUS_LABEL["seen"]
+        self.feedback_reply_dirty = False
+        self.update_feedback_row(item)
+        self.render_feedback_detail(item)
+        self.feedback_action_status.set_text(
+            "Reply sent to %s." % item["username"] if text else "Reply cleared."
+        )
+        self.update_feedback_badge()
+
+    def update_feedback_row(self, item):
+        for row in self.feedback_list.get_children():
+            current = getattr(row, "feedback", None)
+            if not current or current["id"] != item["id"]:
+                continue
+            label = getattr(row, "status_label", None)
+            if label is not None:
+                label.set_text(item["status_label"])
+                context = label.get_style_context()
+                for name in ("feedback-new", "feedback-seen", "feedback-done"):
+                    context.remove_class(name)
+                context.add_class("feedback-" + item["status"])
+            break
+
+    def delete_feedback(self):
+        item = self.current_feedback()
+        if not item:
+            return
+        dialog = theme(Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Delete this comment?",
+        ))
+        dialog.format_secondary_text(
+            "The comment from %s will be removed from Fitter-Hub." % item["username"]
+        )
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Delete", Gtk.ResponseType.OK)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        try:
+            accounts.delete_feedback(item["id"])
+        except sqlite3.Error as exc:
+            self.notice(str(exc))
+            return
+        self._selected_feedback = None
+        self.reload_feedback()
+
+    def show_feedback_account(self):
+        item = self.current_feedback()
+        if not item:
+            return
+        for row in self.people_list.get_children():
+            person = getattr(row, "person", None)
+            if person and person["id"] == item["user_id"]:
+                self.account_mode.set_active(True)
+                self.people_list.select_row(row)
+                return
+        self.notice("That account is no longer on this server.")
+
+    def update_feedback_badge(self, new_count=None):
+        mode = getattr(self, "feedback_mode", None)
+        if mode is None:
+            return
+        if new_count is None:
+            try:
+                new_count = accounts.feedback_signature()[0]
+            except sqlite3.Error:
+                new_count = 0
+        mode.set_label(
+            "Feedback" + ((" (%d)" % new_count) if new_count else "")
+        )
+
     def _build_calculator(self):
         ucm = WebKit2.UserContentManager()
         ucm.register_script_message_handler("fitterhub")
@@ -1822,6 +2300,9 @@ class AdminWindow(Gtk.Window):
         if name == "calculator":
             self.calc_view.grab_focus()
             return
+        if name == "feedback":
+            self.reload_feedback()
+            return
         self.flush_then(self.refresh_history_if_dirty)
 
     def refresh_history_if_dirty(self):
@@ -1839,6 +2320,7 @@ class AdminWindow(Gtk.Window):
             self.calc_baseline = None
             self.calc_paused = True
             self.reload()
+            self.reload_feedback()
         self.flush_then(after)
 
     def request_calculator(self):
