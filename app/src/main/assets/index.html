@@ -6985,6 +6985,8 @@ function fcSetReportLogo(dataUrl, shared) {
     redrawBrandedCharts();
     return;
   }
+  reportLogoImg = null;
+  reportLogoDarkPlate = false;
   const img = new Image();
   img.onload = function () {
     if (reportLogoData !== dataUrl || !reportLogoShared) return;
