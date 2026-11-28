@@ -1,7 +1,7 @@
 {
-  "versionCode": 81,
-  "versionName": "4.6.0",
-  "apkUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk",
-  "winUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.6/FitterCalcs-Setup.exe",
-  "notes": "4.6.0: Account settings with a company logo on every report. Windows 4.6.0 is now available too."
+  "versionCode": 82,
+  "versionName": "4.7.0",
+  "apkUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.7.0/FitterCalcs.apk",
+  "winUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.7/FitterCalcs-Setup.exe",
+  "notes": "4.7.0: Comments on the Account page now go to Fitter-Hub Feedback. Reply from Fitter-Hub; offline comments send when the phone reconnects. Windows 4.7.0 is available too."
 }
