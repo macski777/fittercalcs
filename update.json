@@ -1,7 +1,7 @@
 {
-  "versionCode": 80,
-  "versionName": "4.5.1",
-  "apkUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.5.1/FitterCalcs.apk",
+  "versionCode": 81,
+  "versionName": "4.6.0",
+  "apkUrl": "https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk",
   "winUrl": "",
-  "notes": "4.5.1 is a clean rebuild of the Ask Stillo home tile release."
+  "notes": "4.6.0: Account settings with a company logo. Choose an image once and it prints at the top centre of every Pump, Flow, Pipe Loss, Tanks and Fan Test report."
 }
