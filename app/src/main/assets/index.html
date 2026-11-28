@@ -7005,7 +7005,7 @@ function fcSetReportLogoFromJob(s) {
   fcSetReportLogo(shared ? (s.sharedLogo || "") : "", shared);
 }
 function fcShareLogoData() {
-  if (companyLogoData && companyLogoData.length <= 140000) return companyLogoData;
+  if (companyLogoData && companyLogoData.length <= 90000) return companyLogoData;
   if (!companyLogoImg || !companyLogoImg.naturalWidth) return "";
   let scale = Math.min(1, 420 / companyLogoImg.naturalWidth, 168 / companyLogoImg.naturalHeight);
   for (let i = 0; i < 8; i++) {
@@ -7018,7 +7018,7 @@ function fcShareLogoData() {
     ctx.clearRect(0, 0, cw, ch);
     ctx.drawImage(companyLogoImg, 0, 0, cw, ch);
     const data = c.toDataURL("image/png");
-    if (data.length <= 140000 || (cw <= 80 && ch <= 80)) return data.length <= 140000 ? data : "";
+    if (data.length <= 90000 || (cw <= 80 && ch <= 80)) return data.length <= 90000 ? data : "";
     scale *= 0.8;
   }
   return "";

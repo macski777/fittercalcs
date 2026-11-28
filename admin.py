@@ -1107,7 +1107,7 @@ def logo_share_data(data_url):
     pix = logo_pixbuf(data_url, 420, 168)
     if pix is None:
         return ""
-    return pixbuf_png_data(pix, 150000)
+    return pixbuf_png_data(pix, 100000)
 
 
 def set_person_logo(user_id, logo):
