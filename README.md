@@ -58,6 +58,8 @@ The app opens on a dashboard. Each tile opens a group, and each tool sits one ta
 
 The logo appears at the top centre of every report banner — Pump, Flow, Pipe Loss, Tanks, and Fan Test. Picking an image on the phone needs the **4.6.0** Android build; set it from a browser and the phone will still show it in reports.
 
+**Fitter-Hub** shows each person's logo in **Accounts** and uses it when it redraws a saved report or sends one by email. Use **Set logo…** / **Clear logo** there to manage a person's logo from the PC.
+
 ## Install on Android
 
 1. Download [FitterCalcs.apk](https://github.com/macski777/fittercalcs/releases/download/v4.6.0/FitterCalcs.apk).

@@ -7233,6 +7233,16 @@ function setupAccount() {
   fcAdoptCompanyLogo("");
 }
 
+window.fcAdminSetLogo = function (dataUrl) {
+  fcApplyCompanyLogo(String(dataUrl || ""), false);
+  return "ok";
+};
+window.fcAdminLogoReady = function () {
+  return JSON.stringify({
+    ready: !companyLogoData || !!(companyLogoImg && companyLogoImg.complete && companyLogoImg.naturalWidth)
+  });
+};
+
 function fillTracked(ctx, text, x, y, extra) {
   let cx = x;
   for (let i = 0; i < text.length; i++) {

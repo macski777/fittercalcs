@@ -237,6 +237,27 @@ APP_CSS = b"""
     background-color: #1a1613;
     color: #f4ede4;
 }
+.fittercalcs .logo-badge {
+    border-radius: 10px;
+    padding: 4px;
+}
+.fittercalcs .logo-badge-light {
+    background-color: #ffffff;
+    border: 1px solid #d7cbbd;
+}
+.fittercalcs .logo-badge-dark {
+    background-color: #2b2520;
+    border: 1px solid #6a5a4a;
+}
+.fittercalcs .logo-badge-empty {
+    background-color: #1a1613;
+    border: 1px solid #4a4038;
+}
+.fittercalcs .logo-badge-empty label {
+    color: #8fc9b0;
+    font-weight: 800;
+    font-size: 16px;
+}
 """
 
 
@@ -409,12 +430,13 @@ def calculator_bridge_js():
     return CALC_BRIDGE_JS.replace("__KEYS__", json.dumps(keys))
 
 
-def calculator_inject_script(state):
+def calculator_inject_script(state, logo=""):
     payload = json.dumps(state, ensure_ascii=False)
     payload = payload.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     return (
         "(function(){"
         "var err='';"
+        "try{window.fcAdminSetLogo(" + json.dumps(logo or "") + ");}catch(e){err=String(e&&e.message||e);}"
         "try{fcApply(" + payload + ",true);}catch(e){err=String(e&&e.message||e);}"
         "var read='';"
         "try{read=window.fcHubRead();}catch(e){if(!err)err=String(e&&e.message||e);}"
@@ -896,11 +918,11 @@ def load_people():
     try:
         people = []
         rows = conn.execute(
-            """SELECT id, username, is_admin, created_at, email
+            """SELECT id, username, is_admin, created_at, email, logo
                FROM users ORDER BY username COLLATE NOCASE"""
         ).fetchall()
         kind_order = {name: index for index, (name, _label) in enumerate(KINDS)}
-        for user_id, username, is_admin, created_at, email in rows:
+        for user_id, username, is_admin, created_at, email, logo in rows:
             files = []
             for kind, job_id, payload, updated_at in conn.execute(
                 """SELECT kind, job_id, payload, updated_at FROM jobs
@@ -923,6 +945,7 @@ def load_people():
                 "username": username,
                 "admin": bool(is_admin),
                 "email": email or "",
+                "logo": logo or "",
                 "created": when(created_at),
                 "files": files,
             })
@@ -941,12 +964,147 @@ def person_summary(person, stillo=None):
         bits.append("Stillo")
     if person.get("email"):
         bits.append(person["email"])
+    if person.get("logo"):
+        bits.append("Logo")
     bits.append("%d saved" % saved)
     if drafts:
         bits.append("%d draft%s" % (drafts, "" if drafts == 1 else "s"))
     if person["created"]:
         bits.append("since %s" % person["created"])
     return " · ".join(bits)
+
+
+def logo_pixbuf(data_url):
+    """Decode a stored PNG data URL into a small thumbnail."""
+    if not data_url or not isinstance(data_url, str) or "," not in data_url:
+        return None
+    try:
+        raw = base64.b64decode(data_url.split(",", 1)[1], validate=False)
+        loader = GdkPixbuf.PixbufLoader()
+        loader.write(raw)
+        loader.close()
+        pix = loader.get_pixbuf()
+    except Exception:
+        return None
+    if pix is None or pix.get_width() <= 0 or pix.get_height() <= 0:
+        return None
+    scale = min(40.0 / pix.get_width(), 40.0 / pix.get_height())
+    if scale < 1:
+        pix = pix.scale_simple(
+            max(1, int(round(pix.get_width() * scale))),
+            max(1, int(round(pix.get_height() * scale))),
+            GdkPixbuf.InterpType.BILINEAR,
+        )
+    return pix
+
+
+def logo_plate_dark(pix):
+    """Match the app: transparent, light logos get a dark backing plate."""
+    try:
+        if pix.get_n_channels() < 4:
+            return False
+        width = pix.get_width()
+        height = pix.get_height()
+        pixels = pix.get_pixels()
+        stride = pix.get_rowstride()
+        channels = pix.get_n_channels()
+        step_x = max(1, width // 80)
+        step_y = max(1, height // 80)
+        opaque = 0
+        total = 0
+        lum = 0.0
+        for y in range(0, height, step_y):
+            base = y * stride
+            for x in range(0, width, step_x):
+                offset = base + x * channels
+                total += 1
+                if pixels[offset + 3] > 32:
+                    opaque += 1
+                    lum += (
+                        0.2126 * pixels[offset]
+                        + 0.7152 * pixels[offset + 1]
+                        + 0.0722 * pixels[offset + 2]
+                    )
+        if not opaque or not total:
+            return False
+        return (opaque / total) < 0.85 and (lum / opaque) > 175
+    except Exception:
+        return False
+
+
+def logo_badge(person):
+    """A small avatar for the People list."""
+    pix = logo_pixbuf(person.get("logo"))
+    badge = Gtk.EventBox()
+    badge.set_size_request(48, 48)
+    badge.set_valign(Gtk.Align.CENTER)
+    context = badge.get_style_context()
+    context.add_class("logo-badge")
+    if pix is not None:
+        context.add_class("logo-badge-dark" if logo_plate_dark(pix) else "logo-badge-light")
+        image = Gtk.Image.new_from_pixbuf(pix)
+        image.set_halign(Gtk.Align.CENTER)
+        image.set_valign(Gtk.Align.CENTER)
+        badge.add(image)
+    else:
+        context.add_class("logo-badge-empty")
+        initial = (str(person.get("username") or "?").strip()[:1] or "?").upper()
+        label = Gtk.Label(label=initial)
+        label.set_halign(Gtk.Align.CENTER)
+        label.set_valign(Gtk.Align.CENTER)
+        badge.add(label)
+    return badge
+
+
+def logo_data_url_from_file(path):
+    """Load an image file, scale it like the app, and return a PNG data URL."""
+    pix = GdkPixbuf.Pixbuf.new_from_file(path)
+    if pix is None:
+        raise ValueError("That image could not be read.")
+    width = pix.get_width()
+    height = pix.get_height()
+    if width <= 0 or height <= 0:
+        raise ValueError("That image has no usable size.")
+    scale = min(1.0, 600.0 / width, 240.0 / height)
+    if scale < 1:
+        pix = pix.scale_simple(
+            max(1, int(round(width * scale))),
+            max(1, int(round(height * scale))),
+            GdkPixbuf.InterpType.BILINEAR,
+        )
+    data = ""
+    for _attempt in range(8):
+        ok, buffer = pix.save_to_bufferv("png", [], [])
+        if not ok or not buffer:
+            raise ValueError("That image could not be encoded.")
+        data = "data:image/png;base64," + base64.b64encode(buffer).decode("ascii")
+        if len(data) <= 700000:
+            break
+        width = pix.get_width()
+        height = pix.get_height()
+        if width <= 80 and height <= 80:
+            break
+        pix = pix.scale_simple(
+            max(1, int(round(width * 0.8))),
+            max(1, int(round(height * 0.8))),
+            GdkPixbuf.InterpType.BILINEAR,
+        )
+    if len(data) > 700000:
+        raise ValueError("That logo is too detailed. Use a smaller image.")
+    clean = getattr(accounts, "_clean_logo", None)
+    if clean is not None:
+        data = clean(data)
+    return data
+
+
+def set_person_logo(user_id, logo):
+    accounts.init_db()
+    conn = accounts.connect()
+    try:
+        conn.execute("UPDATE users SET logo = ? WHERE id = ?", (logo or "", user_id))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def file_matches(item, mode):
@@ -979,6 +1137,10 @@ class ReportEngine:
         self.fail_detail = ""
         self.token = 0
         self.pending = None
+        self.logo = ""
+        self.logo_ready = True
+        self.logo_token = 0
+        self.logo_deadline = 0.0
         settings = WebKit2.Settings()
         settings.set_enable_javascript(True)
         settings.set_allow_file_access_from_file_urls(True)
@@ -1017,19 +1179,92 @@ class ReportEngine:
             self._finish({"error": "The report page did not open."})
             return
         self.ready = True
-        self._kick()
+        if not self.logo_ready:
+            self._apply_logo(self.logo_token)
+        else:
+            self._kick()
 
-    def request(self, kind, state, callback):
+    def set_logo(self, data_url):
+        data_url = data_url or ""
+        if data_url == self.logo:
+            return
+        self.logo = data_url
+        self.logo_token += 1
+        self.logo_ready = False
+        if self.ready and not self.failed:
+            self._apply_logo(self.logo_token)
+
+    def _apply_logo(self, token):
+        if token != self.logo_token or not self.ready or self.failed:
+            return
+        if not self.logo:
+            try:
+                self.view.run_javascript("window.fcAdminSetLogo('')", None, None, None)
+            except Exception:
+                pass
+            self.logo_ready = True
+            self._kick()
+            return
+        script = "window.fcAdminSetLogo(%s)" % json.dumps(self.logo)
+        try:
+            self.view.run_javascript(script, None, self.on_logo_set, token)
+            GLib.timeout_add(3200, self._logo_timeout, token)
+        except Exception:
+            self.logo_ready = True
+            self._kick()
+
+    def _logo_timeout(self, token):
+        if token == self.logo_token and not self.logo_ready:
+            self.logo_ready = True
+            self._kick()
+        return False
+
+    def on_logo_set(self, _view, _result, token):
+        if token != self.logo_token:
+            return
+        self.logo_deadline = time.monotonic() + 3.0
+        self._poll_logo(token)
+
+    def _poll_logo(self, token):
+        if token != self.logo_token:
+            return False
+
+        def on_js(view, result, _data):
+            if token != self.logo_token:
+                return
+            ready = True
+            try:
+                info = json.loads(js_text(view, result))
+                ready = bool(info.get("ready"))
+            except Exception:
+                ready = True
+            if ready or time.monotonic() >= self.logo_deadline:
+                self.logo_ready = True
+                self._kick()
+            else:
+                GLib.timeout_add(60, self._poll_logo, token)
+
+        try:
+            self.view.run_javascript("window.fcAdminLogoReady()", None, on_js, None)
+        except Exception:
+            self.logo_ready = True
+            self._kick()
+        return False
+
+    def request(self, kind, state, callback, logo=None):
+        if logo is not None:
+            self.set_logo(logo)
         self.token += 1
         token = self.token
         self.pending = (token, kind, state, callback)
         if self.failed:
             self._finish({"error": "The report page did not open."})
             return
-        if self.ready:
+        if self.ready and self.logo_ready:
             self._kick()
             return
-        GLib.timeout_add(12000, self._give_up, token)
+        if not self.ready:
+            GLib.timeout_add(12000, self._give_up, token)
 
     def _give_up(self, token):
         if self.pending and self.pending[0] == token and not self.ready and not self.failed:
@@ -1039,7 +1274,7 @@ class ReportEngine:
         return False
 
     def _kick(self):
-        if not self.pending or not self.ready:
+        if not self.pending or not self.ready or not self.logo_ready:
             return
         token, kind, state, callback = self.pending
         script = "window.__fcAdminReport(%s, %s)" % (json.dumps(kind), json.dumps(state))
@@ -1090,6 +1325,7 @@ class AdminWindow(Gtk.Window):
         self.calc_paused = True
         self.calc_generation = 0
         self.calc_baseline = None
+        self.calc_logo = ""
         self.calc_poll_busy = False
         self.history_dirty = False
         self.calc_timer = 0
@@ -1168,6 +1404,17 @@ class AdminWindow(Gtk.Window):
         people_box.pack_start(people_scroll, True, True, 0)
         people_box.pack_start(people_actions, False, False, 0)
         people_box.pack_start(self.reset_btn, False, False, 0)
+        logo_actions = Gtk.Box(spacing=6)
+        self.logo_btn = Gtk.Button.new_with_label("Set logo…")
+        self.logo_btn.set_sensitive(False)
+        self.logo_btn.set_tooltip_text("Choose the company logo printed on this person's reports")
+        self.logo_btn.connect("clicked", lambda _button: self.choose_logo())
+        self.logo_clear_btn = Gtk.Button.new_with_label("Clear logo")
+        self.logo_clear_btn.set_sensitive(False)
+        self.logo_clear_btn.connect("clicked", lambda _button: self.clear_logo())
+        logo_actions.pack_start(self.logo_btn, True, True, 0)
+        logo_actions.pack_start(self.logo_clear_btn, True, True, 0)
+        people_box.pack_start(logo_actions, False, False, 0)
         self.stillo_check = Gtk.CheckButton(label="Allow Ask Stillo")
         self.stillo_check.set_sensitive(False)
         self.stillo_check.connect("toggled", self.on_stillo_toggle)
@@ -1335,11 +1582,14 @@ class AdminWindow(Gtk.Window):
                 for person in self.people:
                     row = Gtk.ListBoxRow()
                     row.person = person
+                    row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                    row_box.set_margin_top(8)
+                    row_box.set_margin_bottom(8)
+                    row_box.set_margin_start(10)
+                    row_box.set_margin_end(10)
+                    row_box.pack_start(logo_badge(person), False, False, 0)
                     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-                    box.set_margin_top(8)
-                    box.set_margin_bottom(8)
-                    box.set_margin_start(10)
-                    box.set_margin_end(10)
+                    box.set_valign(Gtk.Align.CENTER)
                     name = Gtk.Label(label=person["username"], xalign=0)
                     name.get_style_context().add_class("title")
                     sub = Gtk.Label(label=person_summary(person, stillo_users), xalign=0)
@@ -1347,7 +1597,8 @@ class AdminWindow(Gtk.Window):
                     sub.set_line_wrap(True)
                     box.pack_start(name, False, False, 0)
                     box.pack_start(sub, False, False, 0)
-                    row.add(box)
+                    row_box.pack_start(box, True, True, 0)
+                    row.add(row_box)
                     self.people_list.add(row)
                     if person["id"] == keep:
                         chosen = row
@@ -1358,6 +1609,8 @@ class AdminWindow(Gtk.Window):
         if not self.people:
             self.remove_btn.set_sensitive(False)
             self.reset_btn.set_sensitive(False)
+            self.logo_btn.set_sensitive(False)
+            self.logo_clear_btn.set_sensitive(False)
             self._selected_user = None
             self.show_files(None)
             self.request_calculator()
@@ -1410,6 +1663,10 @@ class AdminWindow(Gtk.Window):
         self._selected_user = person["id"] if person else None
         self.remove_btn.set_sensitive(bool(person) and not person["admin"])
         self.reset_btn.set_sensitive(bool(person))
+        self.logo_btn.set_sensitive(bool(person))
+        self.logo_clear_btn.set_sensitive(bool(person and person.get("logo")))
+        if person:
+            self.reports.set_logo(person.get("logo", ""))
         self.show_files(person)
         self.update_stillo_control(person)
         self.request_calculator()
@@ -1500,8 +1757,25 @@ class AdminWindow(Gtk.Window):
             self.calc_user_id = None
             self.calc_page_owner = None
             self.calc_baseline = None
+            if self.calc_logo:
+                self.calc_logo = ""
+                if self._page_loaded:
+                    try:
+                        self.calc_view.run_javascript("window.fcAdminSetLogo('')", None, None, None)
+                    except Exception:
+                        pass
             return
         self.calc_who.set_text("Working as %s." % person["username"])
+        logo = person.get("logo", "")
+        if logo != self.calc_logo:
+            self.calc_logo = logo
+            if self._page_loaded:
+                try:
+                    self.calc_view.run_javascript(
+                        "window.fcAdminSetLogo(%s)" % json.dumps(logo), None, None, None
+                    )
+                except Exception:
+                    pass
         if person["id"] == self.calc_user_id and self.calc_page_owner == person["id"]:
             return
         user_id = person["id"]
@@ -1577,7 +1851,9 @@ class AdminWindow(Gtk.Window):
         except Exception:
             self.calc_status.set_text("Could not open this person's calculations.")
             return
-        script = calculator_inject_script(state)
+        person = self.current_person()
+        logo = person.get("logo", "") if person and person["id"] == user_id else ""
+        script = calculator_inject_script(state, logo)
         try:
             self.calc_view.run_javascript(script, None, self.on_calc_inject, (generation, user_id))
         except Exception:
@@ -1601,6 +1877,7 @@ class AdminWindow(Gtk.Window):
         self.calc_baseline = info["read"]
         self.calc_page_owner = user_id
         self.calc_user_id = user_id
+        self.calc_logo = person.get("logo", "")
         self.calc_paused = False
         self.calc_status.set_text("Saved")
 
@@ -1845,7 +2122,13 @@ class AdminWindow(Gtk.Window):
             return
         self.report_status.set_text("Drawing the report…")
         token = item
-        self.reports.request(item["kind"], item["state"], lambda data, chosen=token: self.on_report(chosen, data))
+        person = self.current_person()
+        logo = person.get("logo", "") if person else ""
+        self.reports.request(
+            item["kind"], item["state"],
+            lambda data, chosen=token: self.on_report(chosen, data),
+            logo=logo,
+        )
 
     def on_split_size(self, widget, alloc):
         if self._split_ready or alloc.height < 320:
@@ -2000,6 +2283,64 @@ class AdminWindow(Gtk.Window):
         self.report_status.set_text("Report ready. Drag the divider, or enlarge this picture.")
         if self.report_body:
             self.set_detail(self.report_body)
+
+    def choose_logo(self):
+        person = self.current_person()
+        if not person:
+            return
+        dialog = theme(Gtk.FileChooserDialog(
+            title="Choose a company logo for %s" % person["username"],
+            transient_for=self,
+            action=Gtk.FileChooserAction.OPEN,
+        ))
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Use logo", Gtk.ResponseType.OK)
+        filters = Gtk.FileFilter()
+        filters.set_name("Images")
+        for mime in ("image/png", "image/jpeg", "image/webp"):
+            filters.add_mime_type(mime)
+        dialog.add_filter(filters)
+        response = dialog.run()
+        path = dialog.get_filename() if response == Gtk.ResponseType.OK else ""
+        dialog.destroy()
+        if not path:
+            return
+        try:
+            logo = logo_data_url_from_file(path)
+            set_person_logo(person["id"], logo)
+        except Exception as exc:
+            self.notice("Could not use that image: %s" % exc)
+            return
+        self._selected_user = person["id"]
+        self.reload()
+        self.notice("Company logo saved for %s." % person["username"])
+
+    def clear_logo(self):
+        person = self.current_person()
+        if not person or not person.get("logo"):
+            return
+        dialog = theme(Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Remove the company logo for %s?" % person["username"],
+        ))
+        dialog.format_secondary_text(
+            "Their reports will print without a company logo until a new one is set."
+        )
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Remove", Gtk.ResponseType.OK)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        try:
+            set_person_logo(person["id"], "")
+        except Exception as exc:
+            self.notice("Could not remove the logo: %s" % exc)
+            return
+        self.reload()
 
     def create_account(self):
         dialog = theme(Gtk.Dialog(title="Create account", transient_for=self, modal=True))
